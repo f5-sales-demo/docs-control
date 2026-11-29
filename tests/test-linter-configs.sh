@@ -1921,12 +1921,26 @@ echo "=== Section 14: reusable workflow immutable inputs ==="
 PAGES_WORKFLOW="$REPO_ROOT/.github/workflows/github-pages-deploy.yml"
 EXPECTED_BUILDER='ghcr.io/f5-sales-demo/docs-builder:latest'
 
-if [ "$(grep -Ec "^[[:space:]]*version:[[:space:]]*(['\"]?2\\.5\\.6['\"]?)[[:space:]]*$" "$SUPER_LINTER_WORKFLOW")" = "1" ] &&
-  ! grep -Eq "^[[:space:]]*version:[[:space:]]*(['\"]?latest['\"]?)([[:space:]]|$)" "$SUPER_LINTER_WORKFLOW"; then
-  pass "14.1 Super-Linter installs exactly Biome 2.5.6"
+if python3 - "$SUPER_LINTER_WORKFLOW" <<'PY'; then
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    workflow = yaml.safe_load(stream)
+job = workflow["jobs"]["lint"]
+steps = job["steps"]
+setup = [step for step in steps if str(step.get("uses", "")).startswith("biomejs/setup-biome@")]
+guards = [step for step in steps if step.get("name") == "Verify selected Biome"]
+lint = next(step for step in steps if step.get("name") == "Run Biome")
+assert job.get("env", {}).get("QUALIFIED_BIOME_VERSION") == "2.6.9"
+assert len(setup) == len(guards) == 1
+assert setup[0]["with"]["version"] == "${{ env.QUALIFIED_BIOME_VERSION }}"
+assert steps.index(setup[0]) < steps.index(guards[0]) < steps.index(lint)
+PY
+  pass "14.1 Super-Linter verifies one selected Biome 2.6.9 before lint"
 else
-  fail "14.1 Super-Linter installs exactly Biome 2.5.6" \
-    "the formatter pin is absent, duplicated, or mutable"
+  fail "14.1 Super-Linter verifies one selected Biome 2.6.9 before lint" \
+    "the selected version, setup binding or preceding verification is absent"
 fi
 
 if {

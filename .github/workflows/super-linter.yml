@@ -83,6 +83,8 @@ jobs:
       (github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ inputs.container_build_runner_label || 'ubuntu-24.04' }}
+    env:
+      QUALIFIED_BIOME_VERSION: "2.6.9"
     # Scoped to what the linter needs: read code/packages, write commit statuses
     # and PR annotations. The shell-unit-tests job below gets contents:read only.
     permissions:
@@ -295,7 +297,17 @@ jobs:
       - name: Setup Biome
         uses: biomejs/setup-biome@4c91541eaada48f67d7dbd7833600ce162b68f51 # v2.7.1
         with:
-          version: 2.5.6
+          version: ${{ env.QUALIFIED_BIOME_VERSION }}
+
+      - name: Verify selected Biome
+        run: |
+          set -euo pipefail
+          actual_version=$(biome --version)
+          if [[ "$actual_version" != "Version: $QUALIFIED_BIOME_VERSION" ]]; then
+            echo "::error::Expected qualified Biome $QUALIFIED_BIOME_VERSION"
+            exit 1
+          fi
+          printf 'Verified Biome %s\n' "$QUALIFIED_BIOME_VERSION"
 
       - name: Run Biome
         env:
