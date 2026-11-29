@@ -2004,7 +2004,51 @@ terraform_setup_index = next(
 terraform_setup = steps[terraform_setup_index]
 assert terraform_setup_index < integration_index
 assert terraform_setup["uses"] == "hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e"
-assert terraform_setup["with"] == {"terraform_version": "1.17.2"}
+assert terraform_setup["with"] == {"terraform_version": "1.17.2", "terraform_wrapper": False}
+verify_index = next(
+    i for i, step in enumerate(steps)
+    if step.get("name") == "Verify current consumer Terraform CLI"
+)
+verification = steps[verify_index]
+assert terraform_setup_index < verify_index < integration_index
+assert verification["shell"] == "bash"
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+# Exercise the actual workflow command and its producer/document boundary.
+with tempfile.TemporaryDirectory(prefix="consumer-terraform-version-") as directory:
+    script = Path(directory) / "verify.sh"
+    script.write_text(verification["run"])
+    positive = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=False)
+    assert positive.returncode == 0, positive.stderr
+    fake_bin = Path(directory) / "bin"
+    fake_bin.mkdir()
+    fake = fake_bin / "terraform"
+    failures = [
+        '{"terraform_version":"1.16.3"}',
+        '{"terraform_version":"1.17.2"}\n{"terraform_version":"1.17.2"}',
+        '{"terraform_version":"1.16.3","terraform_version":"1.17.2"}',
+        'not JSON',
+    ]
+    for output in failures:
+        fake.write_text("#!/usr/bin/env python3\nimport sys\nsys.stdout.write(" + repr(output) + ")\n")
+        fake.chmod(0o700)
+        result = subprocess.run(
+            ["bash", str(script)],
+            env={**os.environ, "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"]},
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode != 0, output
+    fake.write_text('#!/bin/sh\nprintf \'{"terraform_version":"1.17.2"}\'\nexit 9\n')
+    failed_producer = subprocess.run(
+        ["bash", str(script)],
+        env={**os.environ, "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"]},
+        capture_output=True, text=True, check=False,
+    )
+    assert failed_producer.returncode != 0
 PY
 }; then
   pass "14.3 shell tests install immutable uv and Terraform toolchains first"
