@@ -936,13 +936,41 @@ jobs:
         with:
           persist-credentials: false
 
-      # Consumer shell suites enforce their declared Terraform floor. Keep the
-      # runner toolchain explicit and immutable rather than relying on a
-      # preinstalled hosted-runner version.
+      # Consumer shell suites use the current qualified stable Terraform. Keep
+      # the toolchain version and Node24 setup action explicit rather than
+      # relying on a preinstalled hosted-runner version.
       - name: Setup Terraform for consumer shell tests
-        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: 1.16.3
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Verify current consumer Terraform CLI
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+
+          def unique_object(pairs):
+              value = {}
+              for key, item in pairs:
+                  if key in value:
+                      raise ValueError("Ambiguous Terraform version JSON")
+                  value[key] = item
+              return value
+
+          result = subprocess.run(
+              ["terraform", "version", "-json"],
+              stdin=subprocess.DEVNULL,
+              capture_output=True,
+              check=True,
+          )
+          version = json.loads(result.stdout.decode("utf-8"), object_pairs_hook=unique_object)
+          if not isinstance(version, dict) or version.get("terraform_version") != "1.17.2":
+              raise SystemExit("Current qualified Terraform 1.17.2 required")
+          print("Verified current Terraform CLI 1.17.2")
+          PY
 
       # These tests guard docs-control's own fleet-sync machinery. They
       # live only in docs-control; consumer repos that pin this workflow
