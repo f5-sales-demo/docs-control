@@ -2003,8 +2003,8 @@ terraform_setup_index = next(
 )
 terraform_setup = steps[terraform_setup_index]
 assert terraform_setup_index < integration_index
-assert terraform_setup["uses"] == "hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd"
-assert terraform_setup["with"] == {"terraform_version": "1.16.3"}
+assert terraform_setup["uses"] == "hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e"
+assert terraform_setup["with"] == {"terraform_version": "1.17.2"}
 PY
 }; then
   pass "14.3 shell tests install immutable uv and Terraform toolchains first"
