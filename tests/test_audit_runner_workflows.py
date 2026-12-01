@@ -919,6 +919,80 @@ jobs:
         )
         self.assertEqual(self.audit(), [])
 
+    def _write_macos_alternative_fixture(self, runner, alternatives):
+        self.data["hosted_exceptions"] = {
+            "f5-sales-demo/fixture": {
+                ".github/workflows/ci.yml": {
+                    "native": {
+                        "runs_on": "macos-15",
+                        "runs_on_alternatives": alternatives,
+                        "reason": "native Apple signing test",
+                    }
+                }
+            }
+        }
+        self.write_policy()
+        self.write_workflow(
+            "name: CI\non: [push]\njobs:\n  native:\n"
+            f"    runs-on: {runner}\n    steps:\n      - run: uname -a\n"
+        )
+
+    def test_macos_hosted_alternatives_are_exact(self):
+        for runner in ("macos-15", "macos-26"):
+            with self.subTest(runner=runner):
+                self._write_macos_alternative_fixture(runner, ["macos-26"])
+                self.assertEqual(self.audit(), [])
+        for runner in ("macos-latest", "macos-26-intel", "ubuntu-latest"):
+            with self.subTest(runner=runner):
+                self._write_macos_alternative_fixture(runner, ["macos-26"])
+                self.assertTrue(any("hosted runs-on" in item for item in self.audit()))
+
+    def test_macos_hosted_alternatives_fail_closed(self):
+        for alternatives in (
+            None,
+            [],
+            "macos-26",
+            ["macos-26", "macos-26"],
+            ["macos-15"],
+            ["self-hosted"],
+            ["macos-" + "$" + "{{ matrix.os }}"],
+            [26],
+        ):
+            with self.subTest(alternatives=alternatives):
+                self._write_macos_alternative_fixture("macos-15", alternatives)
+                self.assertTrue(
+                    any("macOS runner alternatives" in item for item in self.audit())
+                )
+
+    def test_xcsh_mac_alternatives_are_bound_to_two_release_jobs(self):
+        policy = json.loads(
+            (ROOT / ".github/config/self-hosted-runner-policy.json").read_text()
+        )
+        exceptions = policy["hosted_exceptions"]["f5-sales-demo/xcsh"]
+        alternatives = [
+            (workflow, job, value["runs_on"], value["runs_on_alternatives"])
+            for workflow, jobs in exceptions.items()
+            for job, value in jobs.items()
+            if "runs_on_alternatives" in value
+        ]
+        self.assertEqual(
+            alternatives,
+            [
+                (
+                    ".github/workflows/ci.yml",
+                    "create-release",
+                    "macos-15",
+                    ["macos-26"],
+                ),
+                (
+                    ".github/workflows/ci.yml",
+                    "update-homebrew",
+                    "macos-15",
+                    ["macos-26"],
+                ),
+            ],
+        )
+
     def test_unused_exception_fails(self):
         self.data["hosted_exceptions"] = {
             "f5-sales-demo/fixture": {
