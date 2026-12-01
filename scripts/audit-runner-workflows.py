@@ -950,6 +950,11 @@ def exception_for(exceptions, relative, job_id):
     return workflow.get(job_id)
 
 
+def is_macos_runner_label(value):
+    """Recognize a scalar native Mac label without accepting expressions."""
+    return isinstance(value, str) and MACOS_RUNNER_LABEL_RE.fullmatch(value) is not None
+
+
 def hosted_macos_alternatives(exception):
     """Accept only explicit scalar Mac labels for a governed rolling migration."""
     if not isinstance(exception, dict) or "runs_on_alternatives" not in exception:
@@ -957,14 +962,10 @@ def hosted_macos_alternatives(exception):
     primary = exception.get("runs_on")
     alternatives = exception["runs_on_alternatives"]
     if (
-        not isinstance(primary, str)
-        or not MACOS_RUNNER_LABEL_RE.fullmatch(primary)
+        not is_macos_runner_label(primary)
         or not isinstance(alternatives, list)
         or not alternatives
-        or any(
-            not isinstance(label, str) or not MACOS_RUNNER_LABEL_RE.fullmatch(label)
-            for label in alternatives
-        )
+        or any(not is_macos_runner_label(label) for label in alternatives)
         or len(set(alternatives)) != len(alternatives)
         or primary in alternatives
     ):
