@@ -67,6 +67,7 @@ expected = sorted([
     "automation",
     "ubuntu-24.04-arm",
     "macos-15-intel",
+    "xcode-27",
     "managed-container-build",
     "api-specs-enriched-compute",
     "managed-socketless",
