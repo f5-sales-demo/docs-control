@@ -964,6 +964,18 @@ jobs:
                     any("macOS runner alternatives" in item for item in self.audit())
                 )
 
+    def test_ga_xcode_alternative_is_explicit_and_not_a_larger_runner(self):
+        self._write_macos_alternative_fixture("xcode-27", ["macos-26", "xcode-27"])
+        self.assertEqual(self.audit(), [])
+        for runner in ("xcode-26", "xcode-27-xlarge", "ubuntu-latest"):
+            with self.subTest(runner=runner):
+                self._write_macos_alternative_fixture(runner, ["macos-26", "xcode-27"])
+                self.assertTrue(self.audit())
+
+    def test_actionlint_catalog_has_the_verified_ga_apple_label(self):
+        catalog = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text())
+        self.assertIn("xcode-27", catalog["self-hosted-runner"]["labels"])
+
     def test_xcsh_mac_alternatives_are_bound_to_two_release_jobs(self):
         policy = json.loads(
             (ROOT / ".github/config/self-hosted-runner-policy.json").read_text()
@@ -982,13 +994,13 @@ jobs:
                     ".github/workflows/ci.yml",
                     "create-release",
                     "macos-15",
-                    ["macos-26"],
+                    ["macos-26", "xcode-27", "macos-26-intel"],
                 ),
                 (
                     ".github/workflows/ci.yml",
                     "update-homebrew",
                     "macos-15",
-                    ["macos-26"],
+                    ["macos-26", "xcode-27", "macos-26-intel"],
                 ),
             ],
         )
