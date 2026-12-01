@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "c0cb595e8776fe603181f8eca66a93b2191a1ff4",
+  "source_commit": "6af3d4dd503054e86cb4cb8a1f8cfa6ca99f9e7e",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -110,8 +110,8 @@
     {
       "path": ".github/config/self-hosted-runner-policy.json",
       "src": ".github/config/self-hosted-runner-policy.json",
-      "sha": "4cb31bcf990ee83d1a9813a0f7494627351b6e44",
-      "size": 56772,
+      "sha": "4734bb9423466e1335937576431c2a776fd12344",
+      "size": 56868,
       "mode": "100644"
     },
     {
@@ -348,8 +348,8 @@
     {
       "path": "scripts/audit-runner-workflows.py",
       "src": "scripts/audit-runner-workflows.py",
-      "sha": "8d71b547ae5b6eab75799ab018a4933777d95b5a",
-      "size": 52417,
+      "sha": "52df3a07f64e28b1c1f8675d490459227cbef134",
+      "size": 53636,
       "mode": "100755"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:2c3b45468a85f4d68f86dc2af2937e764f5358898f307af34726892b2b1a9f9f"
+  "state_digest": "sha256:bb5fec998f7dab092ba35efd029907f7a42242e99f0480880d9e63630ed24374"
 }
