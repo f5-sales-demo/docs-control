@@ -74,8 +74,8 @@ if not refs or set(refs) != {expected}:
     raise SystemExit(f"configured={expected}; callers={sorted(set(refs))}")
 PY
 
-check "managed reconciliation branches skip the downstream heavy lint caller" \
-  grep -Fq "!startsWith(github.event.pull_request.head.ref, 'governance/reconcile-')" \
+check "managed reconciliation branches run the required lint caller" \
+  bash -c '! grep -Fq "governance/reconcile-" "$1"' _ \
   "$REPO_ROOT/workflows/super-linter.yml"
 
 check "managed reconciliation branches skip the redundant linked-issue caller" \
