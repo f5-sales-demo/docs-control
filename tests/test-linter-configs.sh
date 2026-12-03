@@ -2236,6 +2236,34 @@ else
 fi
 
 # ════════════════════════════════════════════════════════════════════
+
+if {
+  python3 - "$REPO_ROOT/workflows/super-linter.yml" <<'PY'
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    jobs = yaml.safe_load(source)["jobs"]
+for name, repository_matches in (("lint", False), ("lint-xcsh", True)):
+    expression = jobs[name]["if"].strip()
+    for branch in ("feature/example", "governance/reconcile-qualified-xcsh"):
+        condition = expression.replace("always()", "True")
+        condition = condition.replace("github.repository", repr("f5-sales-demo/xcsh"))
+        condition = condition.replace("needs.linked-issue.result", repr("success"))
+        condition = condition.replace("github.event.pull_request.head.ref", repr(branch))
+        condition = condition.replace("&&", " and ")
+        # A branch-dependent exemption must not bypass the required jobs.
+        assert "startsWith" not in condition, expression
+        assert bool(eval(condition, {"__builtins__": {}})) == repository_matches
+    assert len(jobs[name]["uses"].rsplit("@", 1)[1]) == 40
+PY
+}; then
+  pass "18.1 governed reconciliation schedules normal required lint jobs"
+else
+  fail "18.1 governed reconciliation schedules normal required lint jobs" \
+    "canonical rollout PRs must run effective checks"
+fi
+
 # Summary
 # ════════════════════════════════════════════════════════════════════
 echo ""
