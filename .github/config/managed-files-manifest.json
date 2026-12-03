@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "033be55884f000aa8754621eb4ccc8c86afe4f59",
+  "source_commit": "761ea9fa36c6217c027243a50dee8939539eaa61",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -243,8 +243,8 @@
     {
       "path": ".pre-commit-config.yaml",
       "src": ".pre-commit-config.yaml",
-      "sha": "26191dd48ad6cf3ceb210a6ddc419fa34ce82f9b",
-      "size": 12916,
+      "sha": "7f36667932ab53911a18c45f204bae23f41aac49",
+      "size": 12920,
       "mode": "100644"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:bc98c40ea34bf7f0328333ecdaf1f02e11d59d63d61c45f3b76922f169c65c5c"
+  "state_digest": "sha256:1805edea989f5e1e68338a19fd2a8026bee273ff9822ab0d7e1c3f0d942dbadb"
 }
