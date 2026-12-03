@@ -442,6 +442,74 @@ jobs:
             actionlint -config-file .github/actionlint.yaml
           fi
 
+      - name: Run native shell formatting
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          SHFMT_DIR=$(mktemp -d "${RUNNER_TEMP}/native-shfmt.XXXXXX")
+          trap 'rm -rf "$SHFMT_DIR"' EXIT
+          SHFMT_BIN="$SHFMT_DIR/shfmt"
+          export SHFMT_DIR SHFMT_BIN
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64 \
+            --output "$SHFMT_BIN"
+          printf '%s  %s\n' \
+            f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41 \
+            "$SHFMT_BIN" | sha256sum --check --status
+          chmod 0755 "$SHFMT_BIN"
+          [[ "$("$SHFMT_BIN" --version)" == "v3.15.0" ]]
+          # BEGIN SHFMT VALIDATION
+          python3 - >"$SHFMT_DIR/files" <<'PYSHFMT'
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          if event == "pull_request":
+              base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+              if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (base, head)):
+                  raise ValueError("Shell formatting requires valid base and head identities")
+              command = ["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base}...{head}", "--"]
+          elif event == "workflow_dispatch":
+              command = ["git", "ls-files", "-z"]
+          else:
+              raise ValueError(f"Unsupported shell formatting event: {event}")
+          excluded = re.compile(
+              r"^(?:shared/assets/|shared/v[0-9]+/releases/|dist/|build/|release/|vendor/)"
+              r"|docs/(?:fr|es|de|ja|pt-br|ko|zh-cn|zh-tw|ar|it|hi|th)/"
+              r"|src/i18n/.*translations"
+          )
+          for raw in subprocess.check_output(command).split(b"\0"):
+              if not raw:
+                  continue
+              name = os.fsdecode(raw)
+              if excluded.search(name):
+                  continue
+              path = Path(name)
+              if path.is_symlink():
+                  if name.endswith(".sh"):
+                      raise ValueError(f"Shell formatting refuses a symlink: {name}")
+                  continue
+              if not path.is_file():
+                  continue
+              with path.open("rb") as source:
+                  prefix = source.read(64)
+              if name.endswith(".sh") or prefix.startswith(
+                  (b"#!/bin/sh", b"#!/usr/bin/env bash", b"#!/bin/bash")
+              ):
+                  sys.stdout.buffer.write(b"./" + raw + b"\0")
+          PYSHFMT
+          mapfile -d '' -t shell_files <"$SHFMT_DIR/files"
+          if ((${#shell_files[@]})); then
+            "$SHFMT_BIN" -d -- "${shell_files[@]}"
+          fi
+          # END SHFMT VALIDATION
+
       - name: Start Super-Linter profiler
         id: super_linter_profile_start
         if: runner.environment == 'self-hosted'
@@ -504,9 +572,11 @@ jobs:
           # Disable Biome in Super-Linter — handled by the biomejs/setup-biome
           # step above, which runs the pinned Biome version instead of the
           # container's bundled version. Authority boundary: setup-biome owns JS/TS/JSON/JSX;
-          # Super-Linter retains everything else.
+          # Native shfmt owns shell formatting; Super-Linter retains other validators.
           VALIDATE_BIOME_FORMAT: false
           VALIDATE_BIOME_LINT: false
+          # The checksum-pinned native step owns shell formatting.
+          VALIDATE_SHELL_SHFMT: false
           LINTER_RULES_PATH: "."
           # The pinned native actionlint step owns GitHub Actions validation.
           # Keep the config path explicit for contract auditing, but disable
@@ -1053,6 +1123,30 @@ jobs:
       - name: Run multi-cloud-networking identity test
         if: hashFiles('tests/test-multi-cloud-networking-identity.sh') != ''
         run: bash tests/test-multi-cloud-networking-identity.sh
+
+      - name: Install shfmt for native formatter tests
+        if: hashFiles('tests/test-native-shfmt.sh') != ''
+        run: |
+          set -euo pipefail
+          tool_dir="${RUNNER_TEMP}/native-shfmt-test-tools"
+          mkdir -p "$tool_dir"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64 \
+            --output "$tool_dir/shfmt"
+          printf '%s  %s\n' \
+            f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41 \
+            "$tool_dir/shfmt" | sha256sum --check --status
+          chmod 0755 "$tool_dir/shfmt"
+          [[ "$("$tool_dir/shfmt" --version)" == "v3.15.0" ]]
+          printf '%s\n' "$tool_dir" >>"$GITHUB_PATH"
+
+      - name: Run native formatter tests
+        if: hashFiles('tests/test-native-shfmt.sh') != ''
+        run: bash tests/test-native-shfmt.sh
+
+      - name: Remove native formatter test tools
+        if: always() && hashFiles('tests/test-native-shfmt.sh') != ''
+        run: rm -rf "${RUNNER_TEMP}/native-shfmt-test-tools"
 
       - name: Run Super-Linter profile contract test
         if: hashFiles('tests/test-super-linter-profile.sh') != ''

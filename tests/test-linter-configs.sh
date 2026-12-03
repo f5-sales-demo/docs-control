@@ -972,10 +972,10 @@ if printf '%s' "$WORKFLOW_CALL_BLOCK" |
   grep -qE '^[[:space:]]+classify_xc_minimum_configs:' &&
   printf '%s' "$WORKFLOW_CALL_BLOCK" |
   grep -A4 'classify_xc_minimum_configs:' |
-    grep -qE '^[[:space:]]+type:[[:space:]]+boolean$' &&
+  grep -qE '^[[:space:]]+type:[[:space:]]+boolean$' &&
   printf '%s' "$WORKFLOW_CALL_BLOCK" |
   grep -A5 'classify_xc_minimum_configs:' |
-    grep -qE '^[[:space:]]+default:[[:space:]]+false$'; then
+  grep -qE '^[[:space:]]+default:[[:space:]]+false$'; then
   pass "5e.5 reusable workflow declares fail-closed XC YAML classification"
 else
   fail "5e.5 reusable workflow declares fail-closed XC YAML classification" \
@@ -1562,11 +1562,11 @@ print(json.dumps(result))
 if echo "$SHFMT_CONFIG" | jq -e \
   '.hook_found and .repo == "local" and .rev == null and
    .entry == "shfmt" and .language == "python" and
-   .additional_dependencies == ["git+https://github.com/scop/pre-commit-shfmt@05c1426671b9237fb5e1444dd63aa5731bec0dfb"]' >/dev/null; then
+   .additional_dependencies == ["git+https://github.com/scop/pre-commit-shfmt@f610ff2b04f2e83e576ee003a985cff981e338fe"]' >/dev/null; then
   pass "9.2 shfmt uses an immutable auto-installed dependency outside autoupdate"
 else
   fail "9.2 shfmt uses an immutable auto-installed dependency outside autoupdate" \
-    "expected a local Python hook pinned to scop/pre-commit-shfmt@05c1426671b9237fb5e1444dd63aa5731bec0dfb, got $SHFMT_CONFIG"
+    "expected a local Python hook pinned to scop/pre-commit-shfmt@f610ff2b04f2e83e576ee003a985cff981e338fe, got $SHFMT_CONFIG"
 fi
 
 if echo "$SHFMT_CONFIG" | jq -e \
@@ -1922,7 +1922,7 @@ echo "=== Section 14: reusable workflow immutable inputs ==="
 PAGES_WORKFLOW="$REPO_ROOT/.github/workflows/github-pages-deploy.yml"
 EXPECTED_BUILDER='ghcr.io/f5-sales-demo/docs-builder:latest'
 
-if python3 - "$SUPER_LINTER_WORKFLOW" <<'PY'; then
+if python3 - "$SUPER_LINTER_WORKFLOW" <<'PY'
 import sys
 import yaml
 
@@ -1938,6 +1938,7 @@ assert len(setup) == len(guards) == 1
 assert setup[0]["with"]["version"] == "${{ env.QUALIFIED_BIOME_VERSION }}"
 assert steps.index(setup[0]) < steps.index(guards[0]) < steps.index(lint)
 PY
+then
   pass "14.1 Super-Linter verifies one selected Biome 2.6.9 before lint"
 else
   fail "14.1 Super-Linter verifies one selected Biome 2.6.9 before lint" \
