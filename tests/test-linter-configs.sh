@@ -2020,7 +2020,7 @@ terraform_setup_index = next(
 terraform_setup = steps[terraform_setup_index]
 assert terraform_setup_index < integration_index
 assert terraform_setup["uses"] == "hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e"
-assert terraform_setup["with"] == {"terraform_version": "1.17.2", "terraform_wrapper": False}
+assert terraform_setup["with"] == {"terraform_version": "${{ env.CONSUMER_TERRAFORM_VERSION }}", "terraform_wrapper": False}
 verify_index = next(
     i for i, step in enumerate(steps)
     if step.get("name") == "Verify current consumer Terraform CLI"
@@ -2043,6 +2043,15 @@ with tempfile.TemporaryDirectory(prefix="consumer-terraform-version-") as direct
     fake_bin = Path(directory) / "bin"
     fake_bin.mkdir()
     fake = fake_bin / "terraform"
+    fake.write_text('#!/bin/sh\nprintf \'{"terraform_version":"1.16.3"}\'\n')
+    fake.chmod(0o700)
+    override = subprocess.run(
+        ["bash", str(script)],
+        env={**os.environ, "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+             "CONSUMER_TERRAFORM_VERSION": "1.16.3"},
+        capture_output=True, text=True, check=False,
+    )
+    assert override.returncode == 0, override.stderr
     failures = [
         '{"terraform_version":"1.16.3"}',
         '{"terraform_version":"1.17.2"}\n{"terraform_version":"1.17.2"}',
@@ -2262,6 +2271,50 @@ PY
 else
   fail "18.1 governed reconciliation schedules normal required lint jobs" \
     "canonical rollout PRs must run effective checks"
+fi
+
+if {
+  python3 - "$SUPER_LINTER_WORKFLOW" <<'PY'
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    workflow = yaml.safe_load(source)
+inputs = workflow[True]["workflow_call"]["inputs"]
+assert inputs["consumer_terraform_version"]["default"] == ""
+job = workflow["jobs"]["shell-unit-tests"]
+expression = job["env"]["CONSUMER_TERRAFORM_VERSION"].strip()[3:-2].strip()
+for repository, explicit, expected in [
+    ("f5-sales-demo/xcsh", "", "1.17.2"),
+    ("f5-sales-demo/multi-cloud-networking", "", "1.16.3"),
+    ("f5-sales-demo/multi-cloud-networking", "1.17.2", "1.17.2"),
+]:
+    condition = expression.replace("inputs.consumer_terraform_version", repr(explicit))
+    condition = condition.replace("github.repository", repr(repository))
+    condition = condition.replace("&&", " and ").replace("||", " or ")
+    assert eval(condition, {"__builtins__": {}}) == expected
+steps = job["steps"]
+guard = next(i for i, step in enumerate(steps) if step.get("name") == "Validate consumer Terraform version")
+setup = next(i for i, step in enumerate(steps) if step.get("name") == "Setup Terraform for consumer shell tests")
+assert guard < setup
+assert steps[setup]["with"]["terraform_version"] == "${{ env.CONSUMER_TERRAFORM_VERSION }}"
+with tempfile.TemporaryDirectory(prefix="consumer-terraform-selector-") as directory:
+    script = pathlib.Path(directory) / "validate.sh"
+    script.write_text(steps[guard]["run"])
+    for value in ("1.16.3", "1.17.2", "latest", "1.16", "01.16.3", "1.16.3;exit 0"):
+        result = subprocess.run(["bash", str(script)],
+            env={**os.environ, "CONSUMER_TERRAFORM_VERSION": value}, capture_output=True, text=True)
+        assert (result.returncode == 0) == (value in ("1.16.3", "1.17.2")), value
+PY
+}; then
+  pass "18.2 consumer Terraform selection honors exact repository constraints"
+else
+  fail "18.2 consumer Terraform selection honors exact repository constraints" \
+    "stable selector guard and qualified defaults must precede setup"
 fi
 
 # Summary

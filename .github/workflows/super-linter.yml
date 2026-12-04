@@ -18,6 +18,11 @@ on:
         type: boolean
         default: false
 
+      consumer_terraform_version:
+        description: Explicit stable Terraform version; empty uses the repository's qualified version
+        required: false
+        type: string
+        default: ''
       socketless_runner_label:
         description: Policy-approved socketless or hosted runner label
         required: false
@@ -1009,6 +1014,8 @@ jobs:
 
   shell-unit-tests:
     name: Shell Unit Tests
+    env:
+      CONSUMER_TERRAFORM_VERSION: ${{ inputs.consumer_terraform_version || (github.repository == 'f5-sales-demo/multi-cloud-networking' && '1.16.3' || '1.17.2') }}
     runs-on: ${{ inputs.socketless_runner_label || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -1018,13 +1025,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # Consumer shell suites use the current qualified stable Terraform. Keep
-      # the toolchain version and Node24 setup action explicit rather than
-      # relying on a preinstalled hosted-runner version.
+      # Consumer fixtures keep their declared Core constraints. Validate the
+      # exact selected release before handing it to the immutable setup action.
+      - name: Validate consumer Terraform version
+        shell: bash
+        run: |
+          if [[ ! "$CONSUMER_TERRAFORM_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::consumer Terraform version must name one stable release"
+            exit 1
+          fi
+
       - name: Setup Terraform for consumer shell tests
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: 1.17.2
+          terraform_version: ${{ env.CONSUMER_TERRAFORM_VERSION }}
           terraform_wrapper: false
 
       - name: Verify current consumer Terraform CLI
@@ -1032,6 +1046,8 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import os
+          import re
           import subprocess
 
           def unique_object(pairs):
@@ -1042,6 +1058,9 @@ jobs:
                   value[key] = item
               return value
 
+          expected = os.environ.get("CONSUMER_TERRAFORM_VERSION", "1.17.2")
+          if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", expected):
+              raise SystemExit("Selected consumer Terraform version must be stable")
           result = subprocess.run(
               ["terraform", "version", "-json"],
               stdin=subprocess.DEVNULL,
@@ -1049,9 +1068,9 @@ jobs:
               check=True,
           )
           version = json.loads(result.stdout.decode("utf-8"), object_pairs_hook=unique_object)
-          if not isinstance(version, dict) or version.get("terraform_version") != "1.17.2":
-              raise SystemExit("Current qualified Terraform 1.17.2 required")
-          print("Verified current Terraform CLI 1.17.2")
+          if not isinstance(version, dict) or version.get("terraform_version") != expected:
+              raise SystemExit("Selected consumer Terraform version does not match")
+          print(f"Verified consumer Terraform CLI {expected}")
           PY
 
       # These tests guard docs-control's own fleet-sync machinery. They
