@@ -206,6 +206,7 @@
     },
     "repos": {
       "administration": "content",
+      "ansible": "content",
       "api-protection": "content",
       "api-specs": "developer",
       "blindfold-contract": "developer",

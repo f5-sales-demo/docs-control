@@ -62,6 +62,11 @@
     }
   ],
   "repo_overrides": {
+    "ansible": {
+      "repository": {
+        "homepage": "https://f5-sales-demo.github.io/ansible/"
+      }
+    },
     "client-side-defense": {
       "repository": {
         "homepage": "https://f5-sales-demo.github.io/client-side-defense/"
@@ -660,6 +665,7 @@
       "apt-repo": ["governance"],
       "f5-sales-demo.github.io": ["governance"],
       "administration": ["governance"],
+      "ansible": ["governance"],
       "nginx": ["governance"],
       "observability": ["governance"],
       "was": ["governance"],
@@ -686,6 +692,7 @@
     }
   },
   "readme_sources": {
+    "ansible": "content/ansible/README.md",
     "client-side-defense": "content/client-side-defense/README.md",
     "gitops": "content/gitops/README.md",
     "certificate-management": "content/certificate-management/README.md",

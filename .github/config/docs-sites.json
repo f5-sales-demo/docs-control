@@ -423,6 +423,17 @@
     }
   },
   {
+    "label": "Ansible",
+    "url": "https://f5-sales-demo.github.io/ansible/llms-full.txt",
+    "description": "Runnable Ansible examples for F5 Distributed Cloud",
+    "readme_english_only": true,
+    "readme_content": "Manage an HTTP load balancer and origin pool in an existing F5 Distributed Cloud sandbox. Start with the [runnable playbooks](https://github.com/f5-sales-demo/ansible/tree/main/examples/xc-http), [generator input](https://github.com/f5-sales-demo/ansible/blob/main/examples/xc-http.inputs.json), and [English quickstart](https://f5-sales-demo.github.io/ansible/en/quickstart/).",
+    "shared_shell": {
+      "contract": "v1",
+      "mode": "consume"
+    }
+  },
+  {
     "label": "Prompt Charity",
     "url": "https://f5-sales-demo.github.io/prompt-charity/llms-full.txt",
     "description": "Categorized, harness-agnostic prompts for reviewable plans before implementation.",
