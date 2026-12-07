@@ -10,6 +10,8 @@ from pathlib import Path
 import yaml
 
 from tests.builder_publication_contract import (
+    ANSIBLE_BUILDER_IMAGE,
+    SHARED_BUILDER_IMAGE,
     SHARED_BUILDER_SELECTOR,
     require_shared_builder_selector,
 )
@@ -108,6 +110,10 @@ class BuilderDigestResolutionTest(unittest.TestCase):
     def test_selector_rejects_extra_or_foreign_branches_and_shared_pin_changes(self):
         assert require_shared_builder_selector(SHARED_BUILDER_SELECTOR)
         for changed in (
+            SHARED_BUILDER_SELECTOR.replace("/ansible'", "/foreign'"),
+            SHARED_BUILDER_SELECTOR.replace(
+                ANSIBLE_BUILDER_IMAGE, SHARED_BUILDER_IMAGE
+            ),
             SHARED_BUILDER_SELECTOR.replace("certificate-management", "foreign"),
             SHARED_BUILDER_SELECTOR.replace(" || ", " || 'unreviewed' || "),
             SHARED_BUILDER_SELECTOR.replace("8fcc5e", "9fcc5e"),
