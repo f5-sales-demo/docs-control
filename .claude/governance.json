@@ -236,6 +236,7 @@
       "nginx": "content",
       "observability": "content",
       "origin-server": "content",
+      "self-hosted-runner": "developer",
       "starlight-llms-txt": "developer",
       "starlight-mega-menu": "developer",
       "statistics": "content",
