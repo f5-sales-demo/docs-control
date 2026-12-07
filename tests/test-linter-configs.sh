@@ -55,12 +55,14 @@ for f in .yamllint.yaml zizmor.yaml .checkov.yaml .textlintrc .github/actionlint
 done
 
 if {
-  python3 - "$REPO_ROOT/.github/actionlint.yaml" "$REPO_ROOT/.claude/governance.json" <<'PY'
+  python3 - "$REPO_ROOT/.github/actionlint.yaml" "$REPO_ROOT/.github/config/downstream-repos.json" <<'PY'
 import json, sys, yaml
 config = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
-governance = json.load(open(sys.argv[2], encoding="utf-8"))
+enrolled_repos = json.load(open(sys.argv[2], encoding="utf-8"))
+# Classification-only repositories do not authorize new runner routes.
 expected = sorted([
-    *governance["repo_classes"]["repos"],
+    *enrolled_repos,
+    "docs-control",
     "container-build",
     "fixture",
     "gitops-terraform",
@@ -82,6 +84,7 @@ expected = sorted([
     "docs-socketless",
 ])
 assert config.get("self-hosted-runner", {}).get("labels") == expected
+assert "self-hosted-runner" not in expected
 workflow_ignores = config["paths"][".github/workflows/**/*.{yml,yaml}"]["ignore"]
 assert workflow_ignores == [
     "shellcheck reported issue in this script: SC2002:.+",
