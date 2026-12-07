@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "798eff7e6f97c92eade46f960336a7246f2f5841",
+  "source_commit": "15d304442b7667978011b3f153ec30d75d3cbfbb",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -26,8 +26,8 @@
     {
       "path": ".claude/governance.json",
       "src": ".claude/governance.json",
-      "sha": "48caa5859339472b75722279617f41de5234c020",
-      "size": 9641,
+      "sha": "a622ea9963a3abc4f006fc9d5641071f9f75a52c",
+      "size": 9682,
       "mode": "100644"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:4bc782cdecb96946de63d21f92c59c3c283258f7740b912f59ab25faacc6218d"
+  "state_digest": "sha256:3d5c082b863043150971cf53491295e0f1225e688c643fb1c37abcd2fcd4d65b"
 }
