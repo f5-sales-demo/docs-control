@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "4149c6c20b183e7e9165bfe9b7a53a36211a17ba",
+  "source_commit": "a35a0c6c5507faa165faebd996ce48e9fb2b87b3",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -110,8 +110,8 @@
     {
       "path": ".github/config/self-hosted-runner-policy.json",
       "src": ".github/config/self-hosted-runner-policy.json",
-      "sha": "97f0ebc8c1a7223b6a4cc2bd905849a1dac74a5a",
-      "size": 56928,
+      "sha": "413a6558073ef571ac6637ed0f8d3c30a8e4f48c",
+      "size": 57539,
       "mode": "100644"
     },
     {
@@ -348,8 +348,8 @@
     {
       "path": "scripts/audit-runner-workflows.py",
       "src": "scripts/audit-runner-workflows.py",
-      "sha": "2a8302707baad3eebcffc7ad1fc3f0f6155d7bbe",
-      "size": 53697,
+      "sha": "8be9942d2e2e5e23b2896cd5ba41ec709ed37fec",
+      "size": 53716,
       "mode": "100755"
     },
     {
@@ -425,8 +425,8 @@
     {
       "path": "scripts/workflow_security_validator.py",
       "src": "scripts/workflow_security_validator.py",
-      "sha": "1210409576e8aa139fbba1ef270ad803ea320dfd",
-      "size": 69519,
+      "sha": "ea91e732647f863b2c8d12f9d462c4d257df3c5e",
+      "size": 69538,
       "mode": "100755"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:1e77ed430fd9c81a285cc09d593219af2fa90f7760ab11c682e11946624e71ed"
+  "state_digest": "sha256:59ef5c1936f0243f04b06efb9d5e3108c7a8c84b3e443810a6b19c3409a7167e"
 }
