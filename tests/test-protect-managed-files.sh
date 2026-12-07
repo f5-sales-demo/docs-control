@@ -344,14 +344,16 @@ else
     "unrecognized: $BAD_AUTHORITIES"
 fi
 
-# Test 3.10: every governed repo has a class assignment. The governed set is
-# downstream-repos.json plus docs-control itself, which is not in that list
-# because it is the source rather than a sync target.
+# Test 3.10: every explicitly classified repo has an assignment. Classification
+# is separate from downstream enrollment: docs-control is the source, and the
+# exact self-hosted-runner exception grants delegation only, not managed sync.
+CLASSIFICATION_ONLY_REPOS="self-hosted-runner"
 UNCLASSIFIED_REPOS=""
 GOVERNED_REPOS=$(
   {
     jq -r '.[]' "$DOWNSTREAM_REPOS"
     echo "docs-control"
+    printf '%s\n' "$CLASSIFICATION_ONLY_REPOS"
   } | sort -u
 )
 while IFS= read -r repo; do
@@ -368,8 +370,46 @@ else
     "unclassified:${UNCLASSIFIED_REPOS}"
 fi
 
-# Test 3.11: no assignment for a repo outside the governed set (catches typos,
-# which would otherwise sit in the manifest looking authoritative forever)
+# Test 3.10a: the classification-only exception must remain developer/delegate.
+classification_only_contract() {
+  jq -e '
+    .repo_classes as $rc |
+    $rc.repos["self-hosted-runner"] == "developer" and
+    $rc.classes.developer.authority == "delegate" and
+    $rc.classes.developer.delegate_to == "claude-code|codex"
+  ' >/dev/null
+}
+if classification_only_contract <"$GOVERNANCE_JSON"; then
+  pass "3.10a self-hosted-runner is explicitly developer/delegate"
+else
+  fail "3.10a self-hosted-runner is explicitly developer/delegate" \
+    "classification-only registration must not grant direct authoring authority"
+fi
+
+# Verify missing, wrong-class, wrong-authority and wrong-delegate fixtures fail.
+for mutation in \
+  'del(.repo_classes.repos["self-hosted-runner"])' \
+  '.repo_classes.repos["self-hosted-runner"] = "content"' \
+  '.repo_classes.classes.developer.authority = "author"' \
+  '.repo_classes.classes.developer.delegate_to = "unknown"'; do
+  if jq "$mutation" "$GOVERNANCE_JSON" | classification_only_contract; then
+    fail "3.10a classification-only contract rejects $mutation" \
+      "invalid classification fixture was accepted"
+  else
+    pass "3.10a classification-only contract rejects $mutation"
+  fi
+done
+
+# Test 3.10b: classification must not silently enroll this infrastructure repo.
+if jq -e 'index("self-hosted-runner") == null' "$DOWNSTREAM_REPOS" >/dev/null; then
+  pass "3.10b self-hosted-runner remains outside downstream enrollment"
+else
+  fail "3.10b self-hosted-runner remains outside downstream enrollment" \
+    "classification-only registration must not change managed-file inventory"
+fi
+
+# Test 3.11: reject assignments outside the exact classification set, including
+# typo names; the exception above is one reviewed name, never a wildcard.
 UNKNOWN_ASSIGNMENTS=""
 ASSIGNED_REPOS=$(jq -r '.repo_classes.repos | keys[]' "$GOVERNANCE_JSON" 2>/dev/null || true)
 while IFS= read -r repo; do
@@ -383,8 +423,17 @@ if [ -z "$UNKNOWN_ASSIGNMENTS" ]; then
   pass "3.11 no repo_classes assignment outside the governed set"
 else
   fail "3.11 no repo_classes assignment outside the governed set" \
-    "not in downstream-repos.json:${UNKNOWN_ASSIGNMENTS}"
+    "not in the explicit classification set:${UNKNOWN_ASSIGNMENTS}"
 fi
+
+# Verify near-name and unrelated exceptions are not implicitly authorized.
+for repo in self-hosted-runner-extra unregistered-repository; do
+  if grep -qxF "$repo" <<<"$GOVERNED_REPOS"; then
+    fail "3.11a classification set rejects $repo" "unknown name was accepted"
+  else
+    pass "3.11a classification set rejects $repo"
+  fi
+done
 
 # ════════════════════════════════════════════════════════════════════
 # SECTION 4: Hook Behavior — Self-Exclusion
