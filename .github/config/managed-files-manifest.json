@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "15d304442b7667978011b3f153ec30d75d3cbfbb",
+  "source_commit": "d1f6209ae7e9894d346aec9b44ed7dc15466466c",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -26,8 +26,8 @@
     {
       "path": ".claude/governance.json",
       "src": ".claude/governance.json",
-      "sha": "a622ea9963a3abc4f006fc9d5641071f9f75a52c",
-      "size": 9682,
+      "sha": "ca44b9276492c34cfcdc209de3e045e6ddccc41a",
+      "size": 9722,
       "mode": "100644"
     },
     {
@@ -110,8 +110,8 @@
     {
       "path": ".github/config/self-hosted-runner-policy.json",
       "src": ".github/config/self-hosted-runner-policy.json",
-      "sha": "413a6558073ef571ac6637ed0f8d3c30a8e4f48c",
-      "size": 57539,
+      "sha": "fafbb3bca4bf351e0d5359949b9487c3361beb74",
+      "size": 58174,
       "mode": "100644"
     },
     {
@@ -348,8 +348,8 @@
     {
       "path": "scripts/audit-runner-workflows.py",
       "src": "scripts/audit-runner-workflows.py",
-      "sha": "8be9942d2e2e5e23b2896cd5ba41ec709ed37fec",
-      "size": 53716,
+      "sha": "22cad8c60db19c154775c597fdd6e805ad783652",
+      "size": 53747,
       "mode": "100755"
     },
     {
@@ -425,8 +425,8 @@
     {
       "path": "scripts/workflow_security_validator.py",
       "src": "scripts/workflow_security_validator.py",
-      "sha": "ea91e732647f863b2c8d12f9d462c4d257df3c5e",
-      "size": 69538,
+      "sha": "9464746c2a6b3c34f1e49490293695e3b19ebda7",
+      "size": 69569,
       "mode": "100755"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:3d5c082b863043150971cf53491295e0f1225e688c643fb1c37abcd2fcd4d65b"
+  "state_digest": "sha256:cb71bfca58fc51baa1c40839f58b9f7ea391a7cc18f0eb497ae7469b082552d2"
 }
