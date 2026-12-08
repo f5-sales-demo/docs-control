@@ -106,7 +106,8 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
 
     def test_all_arc_cohorts_are_excluded_from_dispatcher_contract(self):
         self.assertEqual(validator.DISPATCHER_POLICY["repositories"], [])
-        self.assertEqual(len(validator.MANAGED_ARC_COHORT), 38)
+        self.assertEqual(len(validator.MANAGED_ARC_COHORT), 39)
+        self.assertIn("f5-sales-demo/order-of-operations", validator.MANAGED_ARC_COHORT)
         self.assertIn("f5-sales-demo/blindfold-contract", validator.MANAGED_ARC_COHORT)
         self.assertIn("f5-sales-demo/docs-control", validator.MANAGED_ARC_COHORT)
         self.assertIn("f5-sales-demo/statistics", validator.MANAGED_ARC_COHORT)
