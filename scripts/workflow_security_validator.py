@@ -220,6 +220,7 @@ MANAGED_ARC_COHORT = frozenset(
         "custom-responses",
         "prompt-charity",
         "ansible",
+        "order-of-operations",
         "ddos",
         "demo-resource-template",
         "demo-resources",

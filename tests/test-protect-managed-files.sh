@@ -346,14 +346,15 @@ fi
 
 # Test 3.10: every explicitly classified repo has an assignment. Classification
 # is separate from downstream enrollment: docs-control is the source, and the
-# exact self-hosted-runner exception grants delegation only, not managed sync.
-CLASSIFICATION_ONLY_REPOS="self-hosted-runner"
+# exact self-hosted-runner exception grants delegation only, and Order of
+# Operations is preregistered ahead of a separately reviewed enrollment.
+CLASSIFICATION_ONLY_REPOS=(self-hosted-runner order-of-operations)
 UNCLASSIFIED_REPOS=""
 GOVERNED_REPOS=$(
   {
     jq -r '.[]' "$DOWNSTREAM_REPOS"
     echo "docs-control"
-    printf '%s\n' "$CLASSIFICATION_ONLY_REPOS"
+    printf '%s\n' "${CLASSIFICATION_ONLY_REPOS[@]}"
   } | sort -u
 )
 while IFS= read -r repo; do
@@ -408,6 +409,32 @@ else
     "classification-only registration must not change managed-file inventory"
 fi
 
+# Test 3.10c: preregistration grants the exact content and governance roles.
+order_of_operations_contract() {
+  jq -e --slurpfile settings "$REPO_ROOT/.github/config/repo-settings.json" '
+    .repo_classes as $rc |
+    $rc.repos["order-of-operations"] == "content" and
+    $rc.classes.content.authority == "author" and
+    $settings[0].secrets_manifest.repo_roles["order-of-operations"] == ["governance"]
+  ' >/dev/null
+}
+if order_of_operations_contract <"$GOVERNANCE_JSON"; then
+  pass "3.10c order-of-operations is explicitly content/author with the governance role"
+else
+  fail "3.10c order-of-operations is explicitly content/author with the governance role" \
+    "the preregistration must resolve the exact authoring authority and secret role"
+fi
+for mutation in \
+  'del(.repo_classes.repos["order-of-operations"])' \
+  '.repo_classes.repos["order-of-operations"] = "developer"' \
+  '.repo_classes.classes.content.authority = "delegate"'; do
+  if jq "$mutation" "$GOVERNANCE_JSON" | order_of_operations_contract; then
+    fail "3.10c order-of-operations contract rejects $mutation" "invalid fixture was accepted"
+  else
+    pass "3.10c order-of-operations contract rejects $mutation"
+  fi
+done
+
 # Test 3.11: reject assignments outside the exact classification set, including
 # typo names; the exception above is one reviewed name, never a wildcard.
 UNKNOWN_ASSIGNMENTS=""
@@ -427,7 +454,7 @@ else
 fi
 
 # Verify near-name and unrelated exceptions are not implicitly authorized.
-for repo in self-hosted-runner-extra unregistered-repository; do
+for repo in self-hosted-runner-extra order-of-operations-extra unregistered-repository; do
   if grep -qxF "$repo" <<<"$GOVERNED_REPOS"; then
     fail "3.11a classification set rejects $repo" "unknown name was accepted"
   else
