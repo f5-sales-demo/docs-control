@@ -104,6 +104,45 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
             "repo_classes": {"repos": {"terraform-provider-xcsh": "developer"}}
         }
 
+    def test_canonical_policy_accepts_classification_only_runner_repository(self):
+        root = SCRIPT.parent.parent
+        policy = root / ".github/config/self-hosted-runner-policy.json"
+        governance = root / ".claude/governance.json"
+        validator.load_policy(policy, governance, "f5-sales-demo/order-of-operations")
+
+        raw = json.loads(policy.read_text(encoding="utf-8"))
+        raw["repositories"]["f5-sales-demo/self-hosted-runner"] = {}
+        self.policy_path.write_text(json.dumps(raw), encoding="utf-8")
+        with self.assertRaisesRegex(validator.PolicyError, "repository mismatch"):
+            validator.load_policy(self.policy_path, governance, self.repository)
+
+    def test_classification_only_runner_repository_requires_exact_delegation(self):
+        governance = self.governance["repo_classes"]
+        governance["repos"]["self-hosted-runner"] = "developer"
+        governance["classes"] = {
+            "developer": {"authority": "delegate", "delegate_to": "claude-code|codex"}
+        }
+        self.governance_path.write_text(json.dumps(self.governance), encoding="utf-8")
+        self.assertEqual(
+            validator.governed_repositories(self.governance_path), {self.repository}
+        )
+
+        governance["repos"]["self-hosted-runner"] = "content"
+        self.governance_path.write_text(json.dumps(self.governance), encoding="utf-8")
+        with self.assertRaisesRegex(
+            validator.PolicyError, "classification-only developer"
+        ):
+            validator.governed_repositories(self.governance_path)
+
+        del governance["repos"]["self-hosted-runner"]
+        governance["repos"]["self-hosted-runner-extra"] = "developer"
+        self.policy_path.write_text(json.dumps(self.policy), encoding="utf-8")
+        self.governance_path.write_text(json.dumps(self.governance), encoding="utf-8")
+        with self.assertRaisesRegex(validator.PolicyError, "repository mismatch"):
+            validator.load_policy(
+                self.policy_path, self.governance_path, self.repository
+            )
+
     def test_all_arc_cohorts_are_excluded_from_dispatcher_contract(self):
         self.assertEqual(validator.DISPATCHER_POLICY["repositories"], [])
         self.assertEqual(len(validator.MANAGED_ARC_COHORT), 39)
