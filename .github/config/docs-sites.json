@@ -438,7 +438,6 @@
     "url": "https://f5-sales-demo.github.io/order-of-operations/llms-full.txt",
     "description": "F5 Distributed Cloud HTTP processing order lab",
     "readme_english_only": true,
-    "rebuild_dispatch": false,
     "shared_shell": {
       "contract": "v1",
       "mode": "consume"
