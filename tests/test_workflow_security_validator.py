@@ -129,9 +129,7 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
 
         governance["repos"]["self-hosted-runner"] = "content"
         self.governance_path.write_text(json.dumps(self.governance), encoding="utf-8")
-        with self.assertRaisesRegex(
-            validator.PolicyError, "classification-only developer"
-        ):
+        with self.assertRaisesRegex(validator.PolicyError, "developer delegation"):
             validator.governed_repositories(self.governance_path)
 
         del governance["repos"]["self-hosted-runner"]

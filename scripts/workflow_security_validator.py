@@ -620,9 +620,7 @@ def governed_repositories(path):
             or developer.get("authority") != "delegate"
             or developer.get("delegate_to") != "claude-code|codex"
         ):
-            raise PolicyError(
-                "self-hosted-runner requires the classification-only developer role"
-            )
+            raise PolicyError("self-hosted-runner requires developer delegation")
     return {f"f5-sales-demo/{name}" for name in repos if name != classification_only}
 
 
