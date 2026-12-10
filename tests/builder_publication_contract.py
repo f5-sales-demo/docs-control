@@ -6,7 +6,7 @@ SHARED_BUILDER_IMAGE = (
 )
 ANSIBLE_BUILDER_IMAGE = (
     "ghcr.io/f5-sales-demo/docs-builder@sha256:"
-    "420b4b705f59dda93492d151f65a3f83135517eeac61cbc75c1dbe950f46625f"
+    "76f06704bfa085e5c97db1d8cb0bbc79925b33861273739b671d0eccf9d69619"
 )
 SHARED_BUILDER_SELECTOR = (
     f"${{{{ github.repository == 'f5-sales-demo/ansible' && '{ANSIBLE_BUILDER_IMAGE}' "
