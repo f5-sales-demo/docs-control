@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "7aac7549c5ead218d6425eaf50360651ba0a6967",
+  "source_commit": "36a74ff45d9e8c6670c4cf361e147c550d653d0d",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -103,8 +103,8 @@
     {
       "path": ".github/actionlint.yaml",
       "src": ".github/actionlint.yaml",
-      "sha": "f73de79c8479b06ddb035298813067fe1cc52d2c",
-      "size": 2104,
+      "sha": "cea3c3c8e5dde4cf70f1c92b4cdf915f1ff9a6a4",
+      "size": 2124,
       "mode": "100644"
     },
     {
@@ -425,8 +425,8 @@
     {
       "path": "scripts/workflow_security_validator.py",
       "src": "scripts/workflow_security_validator.py",
-      "sha": "a6ff690c9d1884a85a8d1509aa2cb884bf17923e",
-      "size": 72857,
+      "sha": "cb55601c1b5cfbd98eb56fc2e70f42b041274577",
+      "size": 76453,
       "mode": "100755"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:08fb2b7c009fea769843a015024df06d102ad4f6fbee68509f96290fb7e1c26a"
+  "state_digest": "sha256:bd5ebad6373e6f76ddabe8c57a2a88907d7672641abe487a8179fccf6f540659"
 }
