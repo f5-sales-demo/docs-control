@@ -1866,6 +1866,74 @@ jobs:
         workflow["on"] = {"workflow_call": {}, "pull_request": {}}
         self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
 
+    def test_xcsh_restricted_mac_routes_deny_forks_write_tokens_and_secrets(self):
+        for path, job_name, route, trigger, guard, permissions in (
+            (
+                MODULE.XCSH_ARM64_VERIFY_WORKFLOW,
+                "verify",
+                MODULE.XCSH_ARM64_SIGNING_ROUTE,
+                "workflow_call",
+                MODULE.XCSH_ARM64_VERIFY_GUARD,
+                {"actions": "read", "contents": "read"},
+            ),
+            (
+                MODULE.XCSH_X64_QUALIFY_WORKFLOW,
+                "rosetta",
+                MODULE.XCSH_X64_ROUTE,
+                "workflow_dispatch",
+                MODULE.XCSH_X64_QUALIFY_GUARD,
+                {"contents": "read"},
+            ),
+            (
+                MODULE.XCSH_X64_CI_WORKFLOW,
+                "run",
+                MODULE.XCSH_X64_ROUTE,
+                "workflow_call",
+                MODULE.XCSH_X64_CI_GUARD,
+                {"contents": "read"},
+            ),
+        ):
+            with self.subTest(workflow=path):
+                workflow = {"on": {trigger: {}}, "permissions": permissions}
+                job = {"runs-on": route, "if": guard}
+                check = MODULE.allows_xcsh_read_only_mac
+                self.assertTrue(
+                    check("f5-sales-demo/xcsh", path, job_name, job, workflow)
+                )
+                self.assertFalse(check("fork/xcsh", path, job_name, job, workflow))
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job | {"permissions": {"contents": "write"}},
+                        workflow,
+                    )
+                )
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job | {"environment": "release"},
+                        workflow,
+                    )
+                )
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job
+                        | {
+                            "steps": [
+                                {"env": {"TOKEN": "${{ secrets.RELEASE_TOKEN }}"}}
+                            ]
+                        },
+                        workflow,
+                    )
+                )
+
     def test_xcsh_compute_benchmark_hosted_summary_exceptions_are_exact(self):
         policy = json.loads(
             (ROOT / ".github/config/self-hosted-runner-policy.json").read_text(
