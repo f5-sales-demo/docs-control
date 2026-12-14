@@ -81,6 +81,7 @@ expected = sorted([
     "xcsh-compute-f32-candidate",
     "xcsh-socketless",
     "xcsh-imac-release-arm64",
+    "xcsh-imac-x64",
     "docs-container-build",
     "docs-socketless",
 ])

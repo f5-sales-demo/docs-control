@@ -58,6 +58,74 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
         workflow["on"] = {"workflow_call": {}, "pull_request": {}}
         self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
 
+    def test_xcsh_restricted_mac_routes_deny_forks_write_tokens_and_secrets(self):
+        for path, job_name, route, trigger, guard, permissions in (
+            (
+                validator.XCSH_ARM64_VERIFY_WORKFLOW,
+                "verify",
+                validator.XCSH_ARM64_SIGNING_ROUTE,
+                "workflow_call",
+                validator.XCSH_ARM64_VERIFY_GUARD,
+                {"actions": "read", "contents": "read"},
+            ),
+            (
+                validator.XCSH_X64_QUALIFY_WORKFLOW,
+                "rosetta",
+                validator.XCSH_X64_ROUTE,
+                "workflow_dispatch",
+                validator.XCSH_X64_QUALIFY_GUARD,
+                {"contents": "read"},
+            ),
+            (
+                validator.XCSH_X64_CI_WORKFLOW,
+                "run",
+                validator.XCSH_X64_ROUTE,
+                "workflow_call",
+                validator.XCSH_X64_CI_GUARD,
+                {"contents": "read"},
+            ),
+        ):
+            with self.subTest(workflow=path):
+                workflow = {"on": {trigger: {}}, "permissions": permissions}
+                job = {"runs-on": route, "if": guard}
+                check = validator.allows_xcsh_read_only_mac
+                self.assertTrue(
+                    check("f5-sales-demo/xcsh", path, job_name, job, workflow)
+                )
+                self.assertFalse(check("fork/xcsh", path, job_name, job, workflow))
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job | {"permissions": {"contents": "write"}},
+                        workflow,
+                    )
+                )
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job | {"environment": "release"},
+                        workflow,
+                    )
+                )
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        job_name,
+                        job
+                        | {
+                            "steps": [
+                                {"env": {"TOKEN": "${{ secrets.RELEASE_TOKEN }}"}}
+                            ]
+                        },
+                        workflow,
+                    )
+                )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)

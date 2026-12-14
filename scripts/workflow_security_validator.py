@@ -107,6 +107,41 @@ XCSH_ARM64_SIGNING_GUARD = (
     "((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || "
     "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}"
 )
+XCSH_ARM64_VERIFY_WORKFLOW = ".github/workflows/macos-release-verification.yml"
+XCSH_X64_QUALIFY_WORKFLOW = ".github/workflows/macos-x64-qualification.yml"
+XCSH_X64_CI_WORKFLOW = ".github/workflows/macos-x64-ci.yml"
+XCSH_X64_ROUTE = {"group": "xcsh-imac-x64", "labels": "xcsh-imac-x64"}
+XCSH_ARM64_VERIFY_GUARD = (
+    "${{ github.repository == 'f5-sales-demo/xcsh' && "
+    "((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && "
+    "startsWith(github.workflow_ref, 'f5-sales-demo/xcsh/.github/workflows/ci.yml@refs/tags/v')) || "
+    "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && "
+    "((inputs.rehearsal && github.workflow_ref == "
+    "'f5-sales-demo/xcsh/.github/workflows/macos-release-rehearsal.yml@refs/heads/main') || "
+    "(!inputs.rehearsal && github.workflow_ref == "
+    "'f5-sales-demo/xcsh/.github/workflows/release-github-backfill.yml@refs/heads/main')))) }}"
+)
+XCSH_X64_QUALIFY_GUARD = (
+    "github.repository == 'f5-sales-demo/xcsh' && github.event_name == 'workflow_dispatch' && "
+    "github.ref == 'refs/heads/main'"
+)
+XCSH_X64_CI_GUARD = (
+    "${{ github.repository == 'f5-sales-demo/xcsh' && github.ref == 'refs/heads/main' && "
+    "vars.XCSH_ROSETTA_X64_CI == 'true' && "
+    "((inputs.suite == 'image' && github.workflow_ref == "
+    "'f5-sales-demo/xcsh/.github/workflows/ci.yml@refs/heads/main' && "
+    "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || "
+    "(inputs.suite == 'zig' && github.workflow_ref == "
+    "'f5-sales-demo/xcsh/.github/workflows/zig-cache-prime.yml@refs/heads/main' && "
+    "(github.event_name == 'push' || github.event_name == 'schedule' || "
+    "github.event_name == 'workflow_dispatch'))) }}"
+)
+XCSH_RESTRICTED_MAC_JOBS = {
+    (XCSH_ARM64_SIGNING_WORKFLOW, "sign-arm64"),
+    (XCSH_ARM64_VERIFY_WORKFLOW, "verify"),
+    (XCSH_X64_QUALIFY_WORKFLOW, "rosetta"),
+    (XCSH_X64_CI_WORKFLOW, "run"),
+}
 XCSH_COMPUTE_WORKFLOW = ".github/workflows/compute-benchmark.yml"
 XCSH_MANUAL_COMPUTE_ROUTE_EXPRESSION = "${{ needs.prepare.outputs.runner_label }}"
 XCSH_MANUAL_COMPUTE_ROUTE_LABELS = {
@@ -1336,6 +1371,48 @@ def allows_xcsh_arm64_signing(repository, relative, job_id, job, workflow):
     )
 
 
+def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
+    """Authorize each dedicated Mac runner job with its exact read-only guard."""
+    jobs = {
+        (XCSH_ARM64_VERIFY_WORKFLOW, "verify"): (
+            XCSH_ARM64_SIGNING_ROUTE,
+            "workflow_call",
+            XCSH_ARM64_VERIFY_GUARD,
+            {"actions": "read", "contents": "read"},
+        ),
+        (XCSH_X64_QUALIFY_WORKFLOW, "rosetta"): (
+            XCSH_X64_ROUTE,
+            "workflow_dispatch",
+            XCSH_X64_QUALIFY_GUARD,
+            {"contents": "read"},
+        ),
+        (XCSH_X64_CI_WORKFLOW, "run"): (
+            XCSH_X64_ROUTE,
+            "workflow_call",
+            XCSH_X64_CI_GUARD,
+            {"contents": "read"},
+        ),
+    }
+    contract = jobs.get((relative, job_id))
+    if repository != XCSH_REPOSITORY or contract is None:
+        return False
+    route, trigger, guard, permissions = contract
+    on = workflow_on(workflow)
+    condition = job.get("if")
+    return (
+        isinstance(on, dict)
+        and set(on) == {trigger}
+        and not (on[trigger] or {}).get("secrets")
+        and job.get("runs-on") == route
+        and "environment" not in job
+        and "secrets" not in job
+        and not re.search(r"secrets\s*[.\[]", json.dumps(job), re.IGNORECASE)
+        and job.get("permissions", workflow.get("permissions")) == permissions
+        and isinstance(condition, str)
+        and " ".join(condition.split()) == guard
+    )
+
+
 # pylint: disable-next=too-many-locals
 def inventory(root, repository, policy, default_profile, routes):
     """Inventory jobs whose exact route is authorized by repository policy.
@@ -1371,7 +1448,9 @@ def inventory(root, repository, policy, default_profile, routes):
                     job,
                     workflow,
                 )
-                if not approved:
+                if not approved and not allows_xcsh_read_only_mac(
+                    repository, relative, job_id, job, workflow
+                ):
                     raise PolicyError(
                         f"{relative}/{job_id}: unapproved runner group or source guard"
                     )
@@ -1706,24 +1785,24 @@ def validate(findings, root, repository, policy_path, governance_path):
     latest_allowed = permitted_latest
     findings = [item for item in findings if not latest_allowed(item, root, repository)]
     if repository_routes["kind"] == "arc":
-        signing_job = (XCSH_ARM64_SIGNING_WORKFLOW, "sign-arm64")
-        if repository == XCSH_REPOSITORY and signing_job in actual:
-            matched = []
-            for finding in findings:
-                ident = finding.get("ident") if isinstance(finding, dict) else None
-                if ident != "self-hosted-runner":
-                    continue
-                locations = finding.get("locations")
-                if isinstance(locations, list) and len(locations) == 1:
-                    workflow, job, route = normalize_location(locations[0])
-                    if (workflow, job) == signing_job and route == [
-                        "jobs",
-                        job,
-                        "runs-on",
-                    ]:
-                        matched.append(finding)
-            if len(matched) == 1:
-                findings.remove(matched[0])
+        if repository == XCSH_REPOSITORY:
+            for approved_job in sorted(XCSH_RESTRICTED_MAC_JOBS & actual):
+                matched = []
+                for finding in findings:
+                    ident = finding.get("ident") if isinstance(finding, dict) else None
+                    if ident != "self-hosted-runner":
+                        continue
+                    locations = finding.get("locations")
+                    if isinstance(locations, list) and len(locations) == 1:
+                        workflow, job, route = normalize_location(locations[0])
+                        if (workflow, job) == approved_job and route == [
+                            "jobs",
+                            job,
+                            "runs-on",
+                        ]:
+                            matched.append(finding)
+                if len(matched) == 1:
+                    findings.remove(matched[0])
         if findings:
             raise PolicyError(
                 "unexpected Zizmor finding for internally validated ARC scalar routes: "
