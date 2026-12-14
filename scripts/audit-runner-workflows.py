@@ -1141,7 +1141,8 @@ def audit_xcsh_imac_route(repository, relative, job_id, job):
     route = XCSH_IMAC_JOBS.get((relative, job_id))
     if repository == XCSH_REPOSITORY and route and isinstance(runs_on, str):
         guard, fallback = route
-        expected = f"${{{{ {XCSH_IMAC_MATRIX_ROUTE}({guard}) && '{XCSH_IMAC_LABEL}' || {fallback} }}}}"
+        trusted_arm64 = f"{XCSH_IMAC_MATRIX_ROUTE}({guard})"
+        expected = f"${{{{ {trusted_arm64} && '{XCSH_IMAC_LABEL}' || {fallback} }}}}"
         if " ".join(runs_on.split()) == expected:
             return None
     return "the xcsh iMac label requires an approved macOS matrix job and trust guard"
