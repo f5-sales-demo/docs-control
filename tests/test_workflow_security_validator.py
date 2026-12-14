@@ -55,7 +55,7 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
                         workflow,
                     )
                 )
-        workflow["on"]["pull_request"] = {}
+        workflow["on"] = {"workflow_call": {}, "pull_request": {}}
         self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
 
     def setUp(self):

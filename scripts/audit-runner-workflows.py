@@ -120,6 +120,10 @@ XCSH_IMAC_LABEL = "xcsh-imac-arm64"
 XCSH_IMAC_MATRIX_ROUTE = (
     f"matrix.os == 'xcode-27' && github.repository == '{XCSH_REPOSITORY}' && "
 )  # fmt: skip
+XCSH_IMAC_TAG_GUARD = (
+    "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
+    "startsWith(github.ref, 'refs/tags/v')"
+)  # fmt: skip
 XCSH_IMAC_JOBS = {
     (".github/workflows/ci.yml", "image-runtime"): (
         DEFAULT_BRANCH_DOCKER_GUARD,
@@ -130,8 +134,15 @@ XCSH_IMAC_JOBS = {
         "matrix.runner || matrix.os",
     ),
     (".github/workflows/ci.yml", "verify-standalone-install"): (
-        "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
-        "startsWith(github.ref, 'refs/tags/v')",
+        XCSH_IMAC_TAG_GUARD,
+        "matrix.os",
+    ),
+    (".github/workflows/ci.yml", "verify-homebrew-install"): (
+        XCSH_IMAC_TAG_GUARD,
+        "matrix.os",
+    ),
+    (".github/workflows/release-homebrew-backfill.yml", "verify-homebrew-install"): (
+        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
         "matrix.os",
     ),
     (".github/workflows/zig-cache-prime.yml", "prime"): (
