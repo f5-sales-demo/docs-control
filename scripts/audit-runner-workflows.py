@@ -108,7 +108,7 @@ XCSH_REPOSITORY = "f5-sales-demo/xcsh"
 XCSH_IMAC_LABEL = "xcsh-imac-arm64"
 XCSH_IMAC_MATRIX_ROUTE = (
     f"matrix.os == 'xcode-27' && github.repository == '{XCSH_REPOSITORY}' && "
-)
+)  # fmt: skip
 XCSH_IMAC_JOBS = {
     (".github/workflows/ci.yml", "image-runtime"): (
         DEFAULT_BRANCH_DOCKER_GUARD,
