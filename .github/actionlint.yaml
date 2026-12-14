@@ -69,6 +69,7 @@ self-hosted-runner:
     - xcsh-compute-f32-candidate
     - xcsh-container-build
     - xcsh-imac-release-arm64
+    - xcsh-imac-x64
     - xcsh-socketless
 
 config-variables: null
