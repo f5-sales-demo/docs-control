@@ -7,10 +7,10 @@ grep -Fq 'TAG_ONLY_DOCKER_GUARD' "$auditor"
 grep -Fq 'transitive_dependencies(workflow, job_id)' "$auditor"
 echo "runner auditor preserves tag-only Docker jobs with transitive trust gates"
 
-uvx --from 'ruff==0.15.17' ruff format --check --isolated \
-  --config 'line-length = 88' "$auditor"
-uvx --from 'ruff==0.15.17' ruff format --check --isolated \
-  --config 'line-length = 120' "$auditor"
+for width in 88 100 120; do
+  uvx --from 'ruff==0.15.17' ruff format --check --isolated \
+    --config "line-length = $width" "$auditor"
+done
 
 # Some governed repositories make scripts/ an importable package. In that
 # context Ruff evaluates managed CLI filenames as modules, so the auditor must
