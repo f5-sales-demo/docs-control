@@ -1832,6 +1832,40 @@ jobs:
                     )
                 )
 
+    def test_xcsh_arm64_signing_group_requires_trusted_reusable_job(self):
+        workflow = {
+            "on": {"workflow_call": {}},
+            "permissions": {"actions": "read", "contents": "read"},
+        }
+        job = {
+            "runs-on": MODULE.XCSH_ARM64_SIGNING_ROUTE,
+            "environment": "release",
+            "if": MODULE.XCSH_ARM64_SIGNING_GUARD,
+        }
+        path = MODULE.XCSH_ARM64_SIGNING_WORKFLOW
+        check = MODULE.allows_xcsh_arm64_signing
+        self.assertTrue(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
+        self.assertFalse(check("fork/xcsh", path, "sign-arm64", job, workflow))
+        self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-other", job, workflow))
+        for key, value in (
+            ("runs-on", {"group": "Default", "labels": "xcsh-imac-release-arm64"}),
+            ("environment", "ordinary-ci"),
+            ("if", "github.event_name == 'pull_request_target'"),
+            ("permissions", {"contents": "write"}),
+        ):
+            with self.subTest(field=key):
+                self.assertFalse(
+                    check(
+                        "f5-sales-demo/xcsh",
+                        path,
+                        "sign-arm64",
+                        job | {key: value},
+                        workflow,
+                    )
+                )
+        workflow["on"]["pull_request"] = {}
+        self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
+
     def test_xcsh_compute_benchmark_hosted_summary_exceptions_are_exact(self):
         policy = json.loads(
             (ROOT / ".github/config/self-hosted-runner-policy.json").read_text(
