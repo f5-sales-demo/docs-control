@@ -1312,9 +1312,8 @@ def audit_job(  # noqa: PLR0917
             message = "the restricted Mac runner has no Docker socket"
             errors.append(f"{relative}/{job_id}: {message}")
         if any(map(step_has_privileged_package_install, job.get("steps", []))):
-            errors.append(
-                f"{relative}/{job_id}: the restricted Mac runner cannot use sudo"
-            )
+            message = "the restricted Mac runner cannot use sudo"
+            errors.append(f"{relative}/{job_id}: {message}")
     elif exception is not None:
         allowed = exception.get("runs_on") if isinstance(exception, dict) else None
         resolved_runs_on = canonical_route_label(runs_on, repository)
@@ -1490,10 +1489,8 @@ def audit_repository(root, repository, policy_path):
     signing_workflow_present = (root / XCSH_ARM64_SIGNING_WORKFLOW).is_file()
     if repository == XCSH_REPOSITORY and not signing_workflow_present:
         staged_exceptions.add((XCSH_ARM64_SIGNING_WORKFLOW, "sign-intel"))
-    if (
-        repository == XCSH_REPOSITORY
-        and not (root / XCSH_X64_QUALIFY_WORKFLOW).is_file()
-    ):
+    x64_qualification_present = (root / XCSH_X64_QUALIFY_WORKFLOW).is_file()
+    if repository == XCSH_REPOSITORY and not x64_qualification_present:
         staged_exceptions.add((XCSH_X64_QUALIFY_WORKFLOW, "hosted"))
     unused_exceptions = declared_exceptions - actual_exceptions - staged_exceptions
     for workflow, job_id in sorted(unused_exceptions):
