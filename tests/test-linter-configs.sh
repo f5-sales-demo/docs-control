@@ -80,6 +80,7 @@ expected = sorted([
     "xcsh-compute-16-vcpu-candidate",
     "xcsh-compute-f32-candidate",
     "xcsh-socketless",
+    "xcsh-imac-release-arm64",
     "docs-container-build",
     "docs-socketless",
 ])
