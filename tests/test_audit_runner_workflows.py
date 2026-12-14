@@ -1787,21 +1787,22 @@ jobs:
 
     def test_xcsh_imac_is_limited_to_guarded_ci_matrices(self):
         repository = "f5-sales-demo/xcsh"
-        workflow = ".github/workflows/ci.yml"
-        for job_id, fallback in MODULE.XCSH_IMAC_FALLBACKS.items():
-            route = f"${{{{ {MODULE.XCSH_IMAC_ROUTE} || {fallback} }}}}"
-            with self.subTest(job=job_id):
+        for (workflow, job_id), (guard, fallback) in MODULE.XCSH_IMAC_JOBS.items():
+            route = f"${{{{ {MODULE.XCSH_IMAC_MATRIX_ROUTE}({guard}) && 'xcsh-imac-arm64' || {fallback} }}}}"
+            with self.subTest(workflow=workflow, job=job_id):
                 self.assertIsNone(
                     MODULE.audit_xcsh_imac_route(
                         repository, workflow, job_id, {"runs-on": route}
                     )
                 )
                 for changed_route in (
-                    route.replace("== github.repository", "!= github.repository"),
+                    route.replace("== 'f5-sales-demo/xcsh'", "== 'fork/xcsh'"),
                     route.replace(
                         "matrix.os == 'xcode-27'", "matrix.os == 'macos-26-intel'"
                     ),
-                    route.replace("'pull_request'", "'pull_request_target'"),
+                    route.replace(
+                        f"({guard})", "github.event_name == 'pull_request_target'"
+                    ),
                     "xcsh-imac-arm64",
                 ):
                     self.assertIsNotNone(

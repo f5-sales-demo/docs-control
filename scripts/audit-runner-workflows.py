@@ -106,14 +106,28 @@ CANONICAL_SUPER_LINTER_INPUTS = {
 # fmt: on
 XCSH_REPOSITORY = "f5-sales-demo/xcsh"
 XCSH_IMAC_LABEL = "xcsh-imac-arm64"
-XCSH_IMAC_ROUTE = (
-    "matrix.os == 'xcode-27' && "
-    f"github.repository == '{XCSH_REPOSITORY}' && "
-    f"({DEFAULT_BRANCH_DOCKER_GUARD}) && '{XCSH_IMAC_LABEL}'"
-)
-XCSH_IMAC_FALLBACKS = {
-    "image-runtime": "matrix.os",
-    "native": "matrix.runner || matrix.os",
+XCSH_IMAC_MATRIX_ROUTE = (
+    f"matrix.os == 'xcode-27' && github.repository == '{XCSH_REPOSITORY}' && "
+)  # fmt: skip
+XCSH_IMAC_JOBS = {
+    (".github/workflows/ci.yml", "image-runtime"): (
+        DEFAULT_BRANCH_DOCKER_GUARD,
+        "matrix.os",
+    ),
+    (".github/workflows/ci.yml", "native"): (
+        DEFAULT_BRANCH_DOCKER_GUARD,
+        "matrix.runner || matrix.os",
+    ),
+    (".github/workflows/ci.yml", "verify-standalone-install"): (
+        "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
+        "startsWith(github.ref, 'refs/tags/v')",
+        "matrix.os",
+    ),
+    (".github/workflows/zig-cache-prime.yml", "prime"): (
+        "(github.event_name == 'push' || github.event_name == 'schedule' || "
+        "github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
+        "matrix.os",
+    ),
 }
 XCSH_COMPUTE_WORKFLOW = ".github/workflows/compute-benchmark.yml"
 XCSH_MANUAL_COMPUTE_ROUTE_EXPRESSION = "${{ needs.prepare.outputs.runner_label }}"
@@ -1004,15 +1018,12 @@ def audit_xcsh_imac_route(repository, relative, job_id, job):
         return "the xcsh iMac label cannot be supplied by a matrix"
     if XCSH_IMAC_LABEL not in json.dumps(runs_on).lower():
         return None
-    fallback = XCSH_IMAC_FALLBACKS.get(job_id)
-    if (
-        repository == XCSH_REPOSITORY
-        and relative == ".github/workflows/ci.yml"
-        and fallback is not None
-        and isinstance(runs_on, str)
-        and " ".join(runs_on.split()) == f"${{{{ {XCSH_IMAC_ROUTE} || {fallback} }}}}"
-    ):
-        return None
+    route = XCSH_IMAC_JOBS.get((relative, job_id))
+    if repository == XCSH_REPOSITORY and route and isinstance(runs_on, str):
+        guard, fallback = route
+        expected = f"${{{{ {XCSH_IMAC_MATRIX_ROUTE}({guard}) && '{XCSH_IMAC_LABEL}' || {fallback} }}}}"
+        if " ".join(runs_on.split()) == expected:
+            return None
     return "the xcsh iMac label requires an approved macOS matrix job and trust guard"
 
 
