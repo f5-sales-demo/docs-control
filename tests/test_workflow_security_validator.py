@@ -24,12 +24,40 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
     workflow_path = ".github/workflows/acc-tests.yml"
     job_id = "real-api-tests"
 
+    def test_xcsh_intel_signing_uses_only_its_protected_route(self):
+        workflow = {
+            "on": {"workflow_call": {}},
+            "permissions": {"actions": "read", "contents": "read"},
+        }
+        job = {
+            "if": validator.XCSH_INTEL_SIGNING_GUARD,
+            "runs-on": validator.XCSH_INTEL_SIGNING_ROUTE,
+            "environment": "release",
+        }
+        check = validator.allows_xcsh_intel_signing
+        key = validator.XCSH_INTEL_SIGNING_JOB
+        self.assertTrue(check("f5-sales-demo/xcsh", key, job, workflow))
+        self.assertFalse(check("fork/xcsh", key, job, workflow))
+        self.assertFalse(
+            check("f5-sales-demo/xcsh", key, job | {"if": "true"}, workflow)
+        )
+        self.assertFalse(
+            check("f5-sales-demo/xcsh", key, job | {"environment": "ci"}, workflow)
+        )
+
     def test_xcsh_mdm_guest_routes_require_trusted_events_and_read_only_access(self):
         cases = (
             (
                 validator.XCSH_ARM64_MDM_RELEASE,
                 {"push": {"tags": ["v*"]}},
                 validator.XCSH_ARM64_MDM_RELEASE_ROUTE,
+                validator.XCSH_ARM64_MDM_RELEASE_GUARD,
+                {"environment": "release"},
+            ),
+            (
+                validator.XCSH_ARM64_MDM_RELEASE,
+                {"push": {"tags": ["v*"]}},
+                validator.XCSH_ARM64_MDM_LABEL,
                 validator.XCSH_ARM64_MDM_RELEASE_GUARD,
                 {"environment": "release"},
             ),
