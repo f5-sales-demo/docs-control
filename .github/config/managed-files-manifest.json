@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "b655a3d7c48736999c834896615761db6a279c9d",
+  "source_commit": "c9fe8fecb6e1c768cf01620134b9cf38c613c7c2",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -425,8 +425,8 @@
     {
       "path": "scripts/workflow_security_validator.py",
       "src": "scripts/workflow_security_validator.py",
-      "sha": "cb55601c1b5cfbd98eb56fc2e70f42b041274577",
-      "size": 76453,
+      "sha": "6183a33889612fa609baffc4b11c79436e3f0f8f",
+      "size": 77447,
       "mode": "100755"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:5faea648576513c0cd621a033b3169f64a932b2236bdfc85f24a0d43de6cdc25"
+  "state_digest": "sha256:3f6fb88cc53f95dc22c86a123e08985776338c7ea7ac318ece6b13b550d3ccc0"
 }
