@@ -123,6 +123,46 @@ class XcshHostedPolicyTests(unittest.TestCase):
             == []
         )
 
+    def test_restricted_eks_arm64_jobs_require_exact_guards_and_socketless_gate(self):
+        repository = "f5-sales-demo/xcsh"
+        path = ".github/workflows/container.yml"
+        label = "xcsh-container-build-arm64"
+        for job_id in ("container-build-arm64", "publish-ghcr-arm64"):
+            guard = MODULE.XCSH_ARM64_CONTAINER_GUARDS[(repository, path, job_id)]
+            job = {
+                "runs-on": label,
+                "if": guard,
+                "needs": ["trust-gate"],
+                "steps": [{"run": "docker version"}],
+            }
+            workflow = {
+                "on": {"pull_request": {}, "push": {}, "workflow_dispatch": {}},
+                "jobs": {"trust-gate": {"runs-on": "xcsh-socketless"}, job_id: job},
+            }
+            arguments = (self.policy["profiles"], self.routes, self.exceptions)
+            context = (self.policy["defaults"]["profile"], workflow)
+            assert (
+                MODULE.audit_job(repository, path, job_id, job, *arguments, context)
+                == []
+            )
+            for changed in ({"if": "always()"}, {"needs": []}):
+                changed_job = {**job, **changed}
+                changed_workflow = {
+                    **workflow,
+                    "jobs": {**workflow["jobs"], job_id: changed_job},
+                }
+                assert MODULE.audit_job(
+                    repository,
+                    path,
+                    job_id,
+                    changed_job,
+                    *arguments,
+                    (self.policy["defaults"]["profile"], changed_workflow),
+                )
+            assert MODULE.audit_job(
+                repository, path, "unapproved", job, *arguments, context
+            )
+
     def test_wrong_arm_label_and_unknown_hosted_job_are_rejected(self):
         for name, label in [
             ("container-build-arm64", "ubuntu-24.04"),
