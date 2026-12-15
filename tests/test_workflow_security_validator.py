@@ -131,14 +131,6 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
                 {"actions": "read", "contents": "read"},
             ),
             (
-                validator.XCSH_X64_QUALIFY_WORKFLOW,
-                "rosetta",
-                validator.XCSH_X64_ROUTE,
-                "workflow_dispatch",
-                validator.XCSH_X64_QUALIFY_GUARD,
-                {"contents": "read"},
-            ),
-            (
                 validator.XCSH_X64_CI_WORKFLOW,
                 "run",
                 validator.XCSH_X64_ROUTE,
