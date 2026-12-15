@@ -1866,6 +1866,73 @@ jobs:
         workflow["on"] = {"workflow_call": {}, "pull_request": {}}
         self.assertFalse(check("f5-sales-demo/xcsh", path, "sign-arm64", job, workflow))
 
+    def test_xcsh_action_imac_requires_exact_read_only_trust(self):
+        repository = "f5-sales-demo/xcsh-action"
+        path = ".github/workflows/macos-imac-ci.yml"
+        guard = (
+            "github.repository == 'f5-sales-demo/xcsh-action' && "
+            "((github.ref == 'refs/heads/main' && "
+            "github.workflow_ref == 'f5-sales-demo/xcsh-action/.github/workflows/ci.yml@refs/heads/main' && "
+            "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || "
+            "(github.event_name == 'pull_request' && "
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "startsWith(github.workflow_ref, 'f5-sales-demo/xcsh-action/.github/workflows/ci.yml@refs/pull/')))"
+        )
+        workflow = {"on": {"workflow_call": {}}, "permissions": {"contents": "read"}}
+        approve = MODULE.allows_xcsh_read_only_mac
+        for job_id, arch in (
+            ("test-arm64", "ARM64"),
+            ("validate-arm64", "ARM64"),
+            ("validate-x64", "X64"),
+        ):
+            with self.subTest(job=job_id):
+                route = {"group": "xcsh-action-imac", "labels": ["xcsh-action", arch]}
+                job = {"runs-on": route, "if": guard}
+                self.assertTrue(approve(repository, path, job_id, job, workflow))
+                self.assertFalse(
+                    approve("fork/xcsh-action", path, job_id, job, workflow)
+                )
+                self.assertFalse(approve(repository, path, "other", job, workflow))
+                self.assertFalse(
+                    approve(
+                        repository, ".github/workflows/other.yml", job_id, job, workflow
+                    )
+                )
+                self.assertFalse(
+                    approve(
+                        repository,
+                        path,
+                        job_id,
+                        job,
+                        workflow | {"on": {"workflow_dispatch": {}}},
+                    )
+                )
+                self.assertFalse(
+                    approve(
+                        repository,
+                        path,
+                        job_id,
+                        job,
+                        workflow | {"env": {"TOKEN": "${{ secrets.RELEASE_TOKEN }}"}},
+                    )
+                )
+                for unsafe in (
+                    {
+                        "if": guard.replace(
+                            "github.event.pull_request.head.repo.full_name == github.repository && ",
+                            "",
+                        )
+                    },
+                    {"if": guard.replace("/ci.yml@", "/other.yml@")},
+                    {"permissions": {"contents": "write"}},
+                    {"environment": "release"},
+                    {"steps": [{"env": {"TOKEN": "${{ secrets.RELEASE_TOKEN }}"}}]},
+                    {"runs-on": route | {"labels": ["xcsh-action"]}},
+                ):
+                    self.assertFalse(
+                        approve(repository, path, job_id, job | unsafe, workflow)
+                    )
+
     def test_xcsh_restricted_mac_routes_deny_forks_write_tokens_and_secrets(self):
         for path, job_name, route, trigger, guard, permissions in (
             (

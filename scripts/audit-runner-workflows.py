@@ -117,6 +117,22 @@ XCSH_ARM64_SIGNING_GUARD = (
     "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}"
 )
 XCSH_ARM64_VERIFY_WORKFLOW = ".github/workflows/macos-release-verification.yml"
+XCSH_ACTION_REPOSITORY = "f5-sales-demo/xcsh-action"
+XCSH_ACTION_IMAC_WORKFLOW = ".github/workflows/macos-imac-ci.yml"
+XCSH_ACTION_IMAC_JOBS = {
+    "test-arm64": "ARM64",
+    "validate-arm64": "ARM64",
+    "validate-x64": "X64",
+}
+XCSH_ACTION_IMAC_GUARD = (
+    "github.repository == 'f5-sales-demo/xcsh-action' && "
+    "((github.ref == 'refs/heads/main' && "
+    "github.workflow_ref == 'f5-sales-demo/xcsh-action/.github/workflows/ci.yml@refs/heads/main' && "
+    "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || "
+    "(github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name == github.repository && "
+    "startsWith(github.workflow_ref, 'f5-sales-demo/xcsh-action/.github/workflows/ci.yml@refs/pull/')))"
+)
 XCSH_X64_CI_WORKFLOW = ".github/workflows/macos-x64-ci.yml"
 XCSH_X64_ROUTE = {"group": "xcsh-imac-x64", "labels": "xcsh-imac-x64"}
 XCSH_ARM64_VERIFY_GUARD = (
@@ -1143,8 +1159,20 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
             {"contents": "read"},
         ),
     }
+    if repository == XCSH_ACTION_REPOSITORY:
+        jobs = {
+            (XCSH_ACTION_IMAC_WORKFLOW, key): (
+                {"group": "xcsh-action-imac", "labels": ["xcsh-action", arch]},
+                "workflow_call",
+                XCSH_ACTION_IMAC_GUARD,
+                {"contents": "read"},
+            )
+            for key, arch in XCSH_ACTION_IMAC_JOBS.items()
+        }
+    elif repository != XCSH_REPOSITORY:
+        return False
     contract = jobs.get((relative, job_id))
-    if repository != XCSH_REPOSITORY or contract is None:
+    if contract is None:
         return False
     route, trigger, guard, permissions = contract
     on = workflow_on(workflow)
@@ -1157,6 +1185,12 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
         and "environment" not in job
         and "secrets" not in job
         and not re.search(r"secrets\s*[.\[]", json.dumps(job), re.IGNORECASE)
+        and (
+            repository != XCSH_ACTION_REPOSITORY
+            or not re.search(
+                r"secrets\s*[.\[]", json.dumps(workflow.get("env")), re.IGNORECASE
+            )
+        )
         and job.get("permissions", workflow.get("permissions")) == permissions
         and isinstance(condition, str)
         and " ".join(condition.split()) == guard
