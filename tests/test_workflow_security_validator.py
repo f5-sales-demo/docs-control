@@ -24,6 +24,40 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
     workflow_path = ".github/workflows/acc-tests.yml"
     job_id = "real-api-tests"
 
+    def test_xcsh_mdm_guest_routes_require_trusted_events_and_read_only_access(self):
+        cases = (
+            (
+                validator.XCSH_ARM64_MDM_RELEASE,
+                {"push": {"tags": ["v*"]}},
+                validator.XCSH_ARM64_MDM_RELEASE_ROUTE,
+                validator.XCSH_ARM64_MDM_RELEASE_GUARD,
+                {"environment": "release"},
+            ),
+            (
+                validator.XCSH_ARM64_MDM_QUALIFICATION,
+                {"pull_request": {"branches": ["main"]}},
+                validator.XCSH_ARM64_MDM_LABEL,
+                validator.XCSH_ARM64_MDM_QUALIFICATION_GUARD,
+                {},
+            ),
+        )
+        for key, triggers, route, guard, extra in cases:
+            with self.subTest(key=key):
+                workflow = {"on": triggers, "permissions": {"contents": "read"}}
+                job = {"if": guard, "runs-on": route, **extra}
+                check = validator.allows_xcsh_arm64_mdm
+                self.assertTrue(check("f5-sales-demo/xcsh", key, job, workflow))
+                self.assertFalse(check("fork/xcsh", key, job, workflow))
+                for change in (
+                    {"if": "true"},
+                    {"runs-on": "xcsh-imac-x64"},
+                    {"permissions": {"contents": "write"}},
+                    {"env": {"TOKEN": "${{ secrets.RELEASE_TOKEN }}"}},
+                ):
+                    self.assertFalse(
+                        check("f5-sales-demo/xcsh", key, job | change, workflow)
+                    )
+
     def test_xcsh_arm64_signing_group_requires_trusted_reusable_job(self):
         workflow = {
             "on": {"workflow_call": {}},

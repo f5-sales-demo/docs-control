@@ -149,7 +149,27 @@ XCSH_X64_TRUSTED_IMAGE_GUARD = (
     "github.workflow_ref == 'f5-sales-demo/xcsh/.github/workflows/zig-cache-prime.yml@refs/heads/main' && "
     "(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'))) }}"
 )
+XCSH_ARM64_MDM_LABEL = "xcsh-imac-arm64"
+XCSH_ARM64_MDM_RELEASE = (".github/workflows/ci.yml", "verify-macos-pkg")
+XCSH_ARM64_MDM_QUALIFICATION = (
+    ".github/workflows/mdm-package-qualification.yml",
+    "verify-arm64-package",
+)
+XCSH_ARM64_MDM_JOBS = {XCSH_ARM64_MDM_RELEASE, XCSH_ARM64_MDM_QUALIFICATION}
+XCSH_ARM64_MDM_RELEASE_ROUTE = (
+    "${{ matrix.arch == 'arm64' && github.repository == 'f5-sales-demo/xcsh' && "
+    "'xcsh-imac-arm64' || matrix.os }}"
+)
+XCSH_ARM64_MDM_RELEASE_GUARD = (
+    "github.repository == 'f5-sales-demo/xcsh' && github.event_name == 'push' && "
+    "startsWith(github.ref, 'refs/tags/v')"
+)
+XCSH_ARM64_MDM_QUALIFICATION_GUARD = (
+    "github.repository == 'f5-sales-demo/xcsh' && "
+    "github.event.pull_request.head.repo.full_name == github.repository"
+)
 XCSH_RESTRICTED_MAC_JOBS = {
+    *XCSH_ARM64_MDM_JOBS,
     (XCSH_ARM64_SIGNING_WORKFLOW, "sign-arm64"),
     (XCSH_ARM64_VERIFY_WORKFLOW, "verify"),
     (XCSH_X64_QUALIFY_WORKFLOW, "rosetta"),
@@ -1429,6 +1449,42 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
     )
 
 
+def allows_xcsh_arm64_mdm(repository, key, job, workflow):
+    """Authorize the exact release and qualification routes to the MDM guest."""
+    if repository != XCSH_REPOSITORY or key not in XCSH_ARM64_MDM_JOBS:
+        return False
+    on = workflow_on(workflow)
+    condition = job.get("if")
+    route = job.get("runs-on")
+    if (
+        not isinstance(on, dict)
+        or not isinstance(condition, str)
+        or not isinstance(route, str)
+        or job.get("permissions", workflow.get("permissions")) != {"contents": "read"}
+        or "secrets" in job
+        or any(secret_references(value) for _, value in walk(job))
+    ):
+        return False
+    if key == XCSH_ARM64_MDM_RELEASE:
+        push = on.get("push")
+        return (
+            isinstance(push, dict)
+            and push.get("tags") == ["v*"]
+            and " ".join(route.split()) == XCSH_ARM64_MDM_RELEASE_ROUTE
+            and " ".join(condition.split()) == XCSH_ARM64_MDM_RELEASE_GUARD
+            and job.get("environment") == "release"
+        )
+    pull_request = on.get("pull_request")
+    return (
+        set(on) == {"pull_request"}
+        and isinstance(pull_request, dict)
+        and pull_request.get("branches") == ["main"]
+        and route == XCSH_ARM64_MDM_LABEL
+        and " ".join(condition.split()) == XCSH_ARM64_MDM_QUALIFICATION_GUARD
+        and "environment" not in job
+    )
+
+
 # pylint: disable-next=too-many-locals
 def inventory(root, repository, policy, default_profile, routes):
     """Inventory jobs whose exact route is authorized by repository policy.
@@ -1456,6 +1512,18 @@ def inventory(root, repository, policy, default_profile, routes):
             if "uses" in job:
                 validate_reusable_runner_inputs(job, routes, default_profile, repository)  # fmt: skip
             runs_on = scoped_route_label(repository, relative, job_id, job.get("runs-on"))  # fmt: skip
+            key = (relative, job_id)
+            if (
+                key in XCSH_ARM64_MDM_JOBS
+                and isinstance(runs_on, str)
+                and XCSH_ARM64_MDM_LABEL in runs_on
+            ):
+                if not allows_xcsh_arm64_mdm(repository, key, job, workflow):
+                    raise PolicyError(
+                        f"{relative}/{job_id}: unapproved MDM guest route or source guard"
+                    )
+                actual[key] = workflow
+                continue
             if isinstance(runs_on, dict):
                 approved = allows_xcsh_arm64_signing(
                     repository,
