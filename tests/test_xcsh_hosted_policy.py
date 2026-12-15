@@ -135,9 +135,10 @@ class XcshHostedPolicyTests(unittest.TestCase):
                 "needs": ["trust-gate"],
                 "steps": [{"run": "docker version"}],
             }
+            jobs = {"trust-gate": {"runs-on": "xcsh-socketless"}, job_id: job}
             workflow = {
                 "on": {"pull_request": {}, "push": {}, "workflow_dispatch": {}},
-                "jobs": {"trust-gate": {"runs-on": "xcsh-socketless"}, job_id: job},
+                "jobs": jobs,
             }
             arguments = (self.policy["profiles"], self.routes, self.exceptions)
             context = (self.policy["defaults"]["profile"], workflow)
@@ -145,11 +146,12 @@ class XcshHostedPolicyTests(unittest.TestCase):
                 MODULE.audit_job(repository, path, job_id, job, *arguments, context)
                 == []
             )
-            for changed in ({"if": "always()"}, {"needs": []}):
+            changes: tuple[dict[str, object], ...] = ({"if": "always()"}, {"needs": []})
+            for changed in changes:
                 changed_job = {**job, **changed}
                 changed_workflow = {
                     **workflow,
-                    "jobs": {**workflow["jobs"], job_id: changed_job},
+                    "jobs": {**jobs, job_id: changed_job},
                 }
                 assert MODULE.audit_job(
                     repository,
