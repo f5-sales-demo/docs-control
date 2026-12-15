@@ -454,9 +454,11 @@ XCSH_ARM64_CONTAINER_GUARDS = {
         "(github.event_name == 'pull_request' && "
         "github.event.pull_request.head.repo.full_name == github.repository)"
     ),
-    (XCSH_REPOSITORY, XCSH_ARM64_CONTAINER_WORKFLOW, "publish-ghcr-arm64"): (
-        "startsWith(github.ref, 'refs/tags/v')"
-    ),
+    (
+        XCSH_REPOSITORY,
+        XCSH_ARM64_CONTAINER_WORKFLOW,
+        "publish-ghcr-arm64",
+    ): "startsWith(github.ref, 'refs/tags/v')",
 }
 XCSH_CANDIDATE_SCALE_SETS = {
     "compute-16-vcpu-candidate": {
@@ -534,10 +536,8 @@ def arc_scale_sets_match_contract(repository, scale_sets):
     expected = expected_arc_scale_sets(repository)
     if repository == XCSH_REPOSITORY and XCSH_ARM64_CONTAINER_PROFILE in scale_sets:
         scale_sets = scale_sets.copy()
-        if (
-            scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
-            != XCSH_ARM64_CONTAINER_SCALE_SET
-        ):
+        arm64_scale_set = scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
+        if arm64_scale_set != XCSH_ARM64_CONTAINER_SCALE_SET:
             return False
     if scale_sets == expected:
         return True
@@ -587,11 +587,8 @@ def validate_xcsh_candidate_grants(repository, scale_sets, restricted_routes):
         }
         if actual != set(XCSH_ARM64_CONTAINER_GUARDS):
             raise AuditError("xcsh ARM64 container grants are invalid")
-        scale_sets = {
-            name: route
-            for name, route in scale_sets.items()
-            if name != XCSH_ARM64_CONTAINER_PROFILE
-        }
+        scale_sets = scale_sets.copy()
+        scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
     expected_scale_sets = expected_arc_scale_sets(repository)
     candidate_contract = (
         repository == XCSH_REPOSITORY
@@ -1348,10 +1345,9 @@ def audit_job(  # noqa: PLR0917
         return errors
     runs_on = scoped_route_label(repository, relative, job_id, job.get("runs-on"))
     exception = exception_for(exceptions, relative, job_id)
-    if (
-        runs_on == XCSH_ARM64_CONTAINER_LABEL
-        and (repository, relative, job_id) in XCSH_ARM64_CONTAINER_GUARDS
-    ):
+    identity = (repository, relative, job_id)
+    uses_arm64_builder = runs_on == XCSH_ARM64_CONTAINER_LABEL
+    if uses_arm64_builder and identity in XCSH_ARM64_CONTAINER_GUARDS:
         exception = None
     if isinstance(runs_on, dict):
         if not (
@@ -1398,7 +1394,6 @@ def audit_job(  # noqa: PLR0917
             errors.append(f"{relative}/{job_id}: hosted exception reason is incomplete")
     else:
         profile = default_profile
-        identity = (repository, relative, job_id)
         dynamic_route_labels = trusted_dynamic_route_labels(
             repository,
             relative,

@@ -417,9 +417,11 @@ XCSH_ARM64_CONTAINER_GUARDS = {
         "(github.event_name == 'pull_request' && "
         "github.event.pull_request.head.repo.full_name == github.repository)"
     ),
-    (XCSH_REPOSITORY, XCSH_ARM64_CONTAINER_WORKFLOW, "publish-ghcr-arm64"): (
-        "startsWith(github.ref, 'refs/tags/v')"
-    ),
+    (
+        XCSH_REPOSITORY,
+        XCSH_ARM64_CONTAINER_WORKFLOW,
+        "publish-ghcr-arm64",
+    ): "startsWith(github.ref, 'refs/tags/v')",
 }
 XCSH_CANDIDATE_SCALE_SETS = {
     "compute-16-vcpu-candidate": {
@@ -497,10 +499,8 @@ def arc_scale_sets_match_contract(repository, scale_sets):
     expected = expected_arc_scale_sets(repository)
     if repository == XCSH_REPOSITORY and XCSH_ARM64_CONTAINER_PROFILE in scale_sets:
         scale_sets = scale_sets.copy()
-        if (
-            scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
-            != XCSH_ARM64_CONTAINER_SCALE_SET
-        ):
+        arm64_scale_set = scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
+        if arm64_scale_set != XCSH_ARM64_CONTAINER_SCALE_SET:
             return False
     if scale_sets == expected:
         return True
@@ -550,11 +550,8 @@ def validate_xcsh_candidate_grants(repository, scale_sets, restricted_routes):
         }
         if actual != set(XCSH_ARM64_CONTAINER_GUARDS):
             raise PolicyError("xcsh ARM64 container grants are invalid")
-        scale_sets = {
-            name: route
-            for name, route in scale_sets.items()
-            if name != XCSH_ARM64_CONTAINER_PROFILE
-        }
+        scale_sets = scale_sets.copy()
+        scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
     expected_scale_sets = expected_arc_scale_sets(repository)
     candidate_contract = (
         repository == XCSH_REPOSITORY
