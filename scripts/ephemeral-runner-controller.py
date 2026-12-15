@@ -208,6 +208,13 @@ ARC_SHARED_CONTRACTS = (
         },
     ),
 )
+XCSH_ARM64_CONTAINER_LABEL = "xcsh-container-build-arm64"
+XCSH_ARM64_CONTAINER_PROFILE = "container-build-arm64"
+XCSH_ARM64_CONTAINER_SCALE_SET = {
+    "label": XCSH_ARM64_CONTAINER_LABEL,
+    "profile": "container-build",
+    "image": "ghcr.io/f5-sales-demo/self-hosted-runner@sha256:ea973bbd064fe2331664a6f8e3d4bb3edd8b28793b39d08fbe51db247d9f61fb",
+}
 XCSH_CANDIDATE_SCALE_SETS = {
     "compute-16-vcpu-candidate": {
         "label": "xcsh-compute-16-vcpu-candidate",
@@ -262,6 +269,7 @@ RESERVED_ARC_LABELS = frozenset(
         PROVIDER_TOOLCHAIN_CANARY_LABEL,
         "terraform-provider-xcsh-32vcpu-candidate",
         "xcsh-container-build",
+        XCSH_ARM64_CONTAINER_LABEL,
         "xcsh-compute",
         "xcsh-compute-16-vcpu-candidate",
         "xcsh-compute-f32-candidate",
@@ -281,6 +289,12 @@ def expected_arc_scale_sets(repository):
 def arc_scale_sets_match_contract(repository, scale_sets):
     """Accept the stable contract or xcsh's exact temporary benchmark extension."""
     expected = expected_arc_scale_sets(repository)
+    xcsh = repository == "f5-sales-demo/xcsh"
+    if xcsh and XCSH_ARM64_CONTAINER_PROFILE in scale_sets:
+        scale_sets = scale_sets.copy()
+        arm64_scale_set = scale_sets.pop(XCSH_ARM64_CONTAINER_PROFILE)
+        if arm64_scale_set != XCSH_ARM64_CONTAINER_SCALE_SET:
+            return False
     if scale_sets == expected:
         return True
     if expected is None:
@@ -854,6 +868,15 @@ class FleetPolicy:
             parsed,
         ):
             raise FleetError(f"{full_name} ARC scale-set contract is invalid")
+        if XCSH_ARM64_CONTAINER_PROFILE in parsed and full_name == "f5-sales-demo/xcsh":
+            grants = self.restricted_routes.get(XCSH_ARM64_CONTAINER_LABEL, ())
+            arm_workflow = ".github/workflows/container.yml"
+            expected_grants = {
+                (full_name, arm_workflow, "container-build-arm64"),
+                (full_name, arm_workflow, "publish-ghcr-arm64"),
+            }
+            if set(grants) != expected_grants:
+                raise FleetError("xcsh ARM64 container grants are invalid")
         validate_toolchain_canary_grants(
             full_name, parsed, self.raw["restricted_routes"]
         )

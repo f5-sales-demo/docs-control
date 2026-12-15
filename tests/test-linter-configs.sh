@@ -76,6 +76,7 @@ expected = sorted([
     "terraform-provider-xcsh-compute",
     "terraform-provider-xcsh-32vcpu-candidate",
     "xcsh-container-build",
+    "xcsh-container-build-arm64",
     "xcsh-compute",
     "xcsh-compute-16-vcpu-candidate",
     "xcsh-compute-f32-candidate",
@@ -184,7 +185,18 @@ xcsh = "f5-sales-demo/xcsh"
 digest = "ghcr.io/f5-sales-demo/self-hosted-runner@sha256:6b0b70dcb48235aea026041b73b031477eddee9bc3ffe1ddd511a34078fd6100"
 candidate_digest = "ghcr.io/f5-sales-demo/self-hosted-runner@sha256:37844f6be57177fa574ce96e9241499663c5194453e2477f0ce0ea8225094e7c"
 xcsh_digest = "ghcr.io/f5-sales-demo/self-hosted-runner@sha256:26b5415d6d62ce46d7f22c146954f3eabe0fcf228bc78791ce51fd77dc6a1bc3"
+arm64_digest = "ghcr.io/f5-sales-demo/self-hosted-runner@sha256:ea973bbd064fe2331664a6f8e3d4bb3edd8b28793b39d08fbe51db247d9f61fb"
 assert policy["arc_attestations"] == {
+    "xcsh-container-build-arm64": {
+        "label": "xcsh-container-build-arm64",
+        "runner_profile": "container-build-arm64",
+        "image": arm64_digest,
+        "vm_size": "m7g.4xlarge",
+        "cpu_limit": 4,
+        "memory_limit_bytes": 12 * 1024**3,
+        "docker_socket": True,
+        "repositories": [xcsh],
+    },
     "gitops-terraform": {
         "label": "gitops-terraform", "runner_profile": "terraform", "image": digest,
         "vm_size": "m6a.2xlarge", "cpu_limit": 2, "memory_limit_bytes": 4 * 1024**3,
@@ -252,6 +264,10 @@ assert policy["arc_attestations"] == {
     },
 }
 assert policy["restricted_routes"] == {
+    "xcsh-container-build-arm64": [
+        {"repository": xcsh, "workflow": ".github/workflows/container.yml", "job": job}
+        for job in ("container-build-arm64", "publish-ghcr-arm64")
+    ],
     "gitops-terraform": [
         {"repository": "f5-sales-demo/gitops", "workflow": workflow, "job": job}
         for workflow, job in ((".github/workflows/terraform-deploy.yml", "deploy"),

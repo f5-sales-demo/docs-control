@@ -748,7 +748,11 @@ class EphemeralRunnerTests(unittest.TestCase):
             for name, route in expected.items()
         }
         self.assertEqual(
-            {**qualified, **MODULE.XCSH_CANDIDATE_SCALE_SETS},
+            {
+                **qualified,
+                **MODULE.XCSH_CANDIDATE_SCALE_SETS,
+                MODULE.XCSH_ARM64_CONTAINER_PROFILE: MODULE.XCSH_ARM64_CONTAINER_SCALE_SET,
+            },
             policy.arc_scale_sets["f5-sales-demo/xcsh"],
         )
 
