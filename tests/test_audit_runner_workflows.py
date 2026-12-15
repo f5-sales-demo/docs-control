@@ -1877,14 +1877,6 @@ jobs:
                 {"actions": "read", "contents": "read"},
             ),
             (
-                MODULE.XCSH_X64_QUALIFY_WORKFLOW,
-                "rosetta",
-                MODULE.XCSH_X64_ROUTE,
-                "workflow_dispatch",
-                MODULE.XCSH_X64_QUALIFY_GUARD,
-                {"contents": "read"},
-            ),
-            (
                 MODULE.XCSH_X64_CI_WORKFLOW,
                 "run",
                 MODULE.XCSH_X64_ROUTE,
