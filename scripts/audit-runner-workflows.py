@@ -1160,21 +1160,23 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
         ),
     }
     if repository == XCSH_ACTION_REPOSITORY:
-        jobs = {
-            (XCSH_ACTION_IMAC_WORKFLOW, key): (
-                {"group": "xcsh-action-imac", "labels": ["xcsh-action", arch]},
-                "workflow_call",
-                XCSH_ACTION_IMAC_GUARD,
-                {"contents": "read"},
-            )
-            for key, arch in XCSH_ACTION_IMAC_JOBS.items()
-        }
-    elif repository != XCSH_REPOSITORY:
-        return False
-    contract = jobs.get((relative, job_id))
-    if contract is None:
-        return False
-    route, trigger, guard, permissions = contract
+        if relative != XCSH_ACTION_IMAC_WORKFLOW:
+            return False
+        arch = XCSH_ACTION_IMAC_JOBS.get(job_id)
+        if arch is None:
+            return False
+        workflow_env = json.dumps(workflow.get("env"))
+        if re.search(r"secrets\s*[.\[]", workflow_env, re.IGNORECASE):
+            return False
+        route: object = {"group": "xcsh-action-imac", "labels": ["xcsh-action", arch]}
+        trigger = "workflow_call"
+        guard = XCSH_ACTION_IMAC_GUARD
+        permissions = {"contents": "read"}
+    else:
+        contract = jobs.get((relative, job_id))
+        if repository != XCSH_REPOSITORY or contract is None:
+            return False
+        route, trigger, guard, permissions = contract
     on = workflow_on(workflow)
     condition = job.get("if")
     return (
@@ -1185,12 +1187,6 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
         and "environment" not in job
         and "secrets" not in job
         and not re.search(r"secrets\s*[.\[]", json.dumps(job), re.IGNORECASE)
-        and (
-            repository != XCSH_ACTION_REPOSITORY
-            or not re.search(
-                r"secrets\s*[.\[]", json.dumps(workflow.get("env")), re.IGNORECASE
-            )
-        )
         and job.get("permissions", workflow.get("permissions")) == permissions
         and isinstance(condition, str)
         and " ".join(condition.split()) == guard
