@@ -1519,7 +1519,9 @@ def inventory(root, repository, policy, default_profile, routes):
                 and XCSH_ARM64_MDM_LABEL in runs_on
             ):
                 if not allows_xcsh_arm64_mdm(repository, key, job, workflow):
-                    raise PolicyError(f"{relative}/{job_id}: unapproved MDM guest route or source guard")
+                    raise PolicyError(
+                        f"{relative}/{job_id}: unapproved MDM guest route or source guard"
+                    )
                 actual[key] = workflow
                 continue
             if isinstance(runs_on, dict):
