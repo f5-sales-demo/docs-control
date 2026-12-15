@@ -126,6 +126,21 @@ class WorkflowSecurityValidatorTests(unittest.TestCase):
                     )
                 )
 
+    def test_xcsh_trusted_image_guard_requires_same_repository_pull_requests(self):
+        workflow = {"on": {"workflow_call": {}}, "permissions": {"contents": "read"}}
+        guard = validator.XCSH_X64_TRUSTED_IMAGE_GUARD
+        job = {"runs-on": validator.XCSH_X64_ROUTE, "if": guard}
+        args = ("f5-sales-demo/xcsh", validator.XCSH_X64_CI_WORKFLOW, "run")
+        self.assertTrue(validator.allows_xcsh_read_only_mac(*args, job, workflow))
+        weaker = guard.replace(
+            " && github.event.pull_request.head.repo.full_name == github.repository",
+            "",
+        )
+        self.assertNotEqual(guard, weaker)
+        self.assertFalse(
+            validator.allows_xcsh_read_only_mac(*args, job | {"if": weaker}, workflow)
+        )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)

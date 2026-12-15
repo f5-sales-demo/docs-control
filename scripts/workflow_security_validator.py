@@ -136,6 +136,19 @@ XCSH_X64_CI_GUARD = (
     "(github.event_name == 'push' || github.event_name == 'schedule' || "
     "github.event_name == 'workflow_dispatch'))) }}"
 )
+XCSH_X64_TRUSTED_IMAGE_GUARD = (
+    "${{ github.repository == 'f5-sales-demo/xcsh' && "
+    "vars.XCSH_ROSETTA_X64_CI == 'true' && "
+    "((inputs.suite == 'image' && "
+    "startsWith(github.workflow_ref, 'f5-sales-demo/xcsh/.github/workflows/ci.yml@') && "
+    "(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && "
+    "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || "
+    "(github.event_name == 'pull_request' && "
+    "github.event.pull_request.head.repo.full_name == github.repository))) || "
+    "(inputs.suite == 'zig' && github.ref == 'refs/heads/main' && "
+    "github.workflow_ref == 'f5-sales-demo/xcsh/.github/workflows/zig-cache-prime.yml@refs/heads/main' && "
+    "(github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'))) }}"
+)
 XCSH_RESTRICTED_MAC_JOBS = {
     (XCSH_ARM64_SIGNING_WORKFLOW, "sign-arm64"),
     (XCSH_ARM64_VERIFY_WORKFLOW, "verify"),
@@ -1399,6 +1412,9 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
     route, trigger, guard, permissions = contract
     on = workflow_on(workflow)
     condition = job.get("if")
+    accepted_guards = {guard}
+    if relative == XCSH_X64_CI_WORKFLOW:
+        accepted_guards.add(XCSH_X64_TRUSTED_IMAGE_GUARD)
     return (
         isinstance(on, dict)
         and set(on) == {trigger}
@@ -1409,7 +1425,7 @@ def allows_xcsh_read_only_mac(repository, relative, job_id, job, workflow):
         and not re.search(r"secrets\s*[.\[]", json.dumps(job), re.IGNORECASE)
         and job.get("permissions", workflow.get("permissions")) == permissions
         and isinstance(condition, str)
-        and " ".join(condition.split()) == guard
+        and " ".join(condition.split()) in accepted_guards
     )
 
 
