@@ -1539,12 +1539,12 @@ def allows_xcsh_arm64_mdm(repository, key, job, workflow):
     ):
         return False
     if key == XCSH_ARM64_MDM_RELEASE:
+        release_routes = {XCSH_ARM64_MDM_RELEASE_ROUTE, XCSH_ARM64_MDM_LABEL}
         push = on.get("push")
         return (
             isinstance(push, dict)
             and push.get("tags") == ["v*"]
-            and " ".join(route.split())
-            in {XCSH_ARM64_MDM_RELEASE_ROUTE, XCSH_ARM64_MDM_LABEL}
+            and " ".join(route.split()) in release_routes
             and " ".join(condition.split()) == XCSH_ARM64_MDM_RELEASE_GUARD
             and job.get("environment") == "release"
         )
