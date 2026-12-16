@@ -24,6 +24,9 @@ To change it, remove the PR from the queue, push the update, wait for checks,
 and enqueue the new head. Resolve genuine conflicts on the feature branch.
 Clean branches can enter the queue without merging `main` into them.
 
+If GitHub still blocks the push after the PR has left the queue, close the PR,
+push the update, and reopen the same PR before enqueueing its new head.
+
 The required checks on the synthetic SHA are `Check linked issues`,
 `lint / Lint Code Base`, and `lint / Shell Unit Tests`. Check their runs when a
 PR leaves the queue. Full CI and Container runs are advisory for the pilot.
