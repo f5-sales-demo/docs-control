@@ -45,16 +45,16 @@ concurrency:
 jobs:
   trust-gate:
     name: Trust Docker-capable job
-    runs-on: ${{ inputs.socketless_runner_label || 'ubuntu-latest' }}
+    runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}
     permissions: {}
     steps:
       - name: Reject untrusted or unsupported events
         env:
-          CONTAINER_BUILD_RUNNER_LABEL: ${{ inputs.container_build_runner_label || 'ubuntu-24.04' }}
+          CONTAINER_BUILD_RUNNER_LABEL: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || '' }}
           REPOSITORY: ${{ github.repository }}
-          SOCKETLESS_RUNNER_LABEL: ${{ inputs.socketless_runner_label || 'ubuntu-latest' }}
+          SOCKETLESS_RUNNER_LABEL: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}
         run: |
           set -euo pipefail
           if [[ -z "$SOCKETLESS_RUNNER_LABEL" || -z "$CONTAINER_BUILD_RUNNER_LABEL" ]]; then
@@ -66,14 +66,22 @@ jobs:
             echo "::error::ARC runner labels must be distinct safe scalar labels"
             exit 1
           fi
+          if [[ "$EVENT_NAME" == pull_request && "$HEAD_REPOSITORY" == "$REPOSITORY" ]]; then
+            exit 0
+          fi
           case "$EVENT_NAME" in
-            pull_request)
-              if [[ -z "$HEAD_REPOSITORY" || "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
-                echo "::error::Docker-capable lint is forbidden for fork pull requests."
-                exit 1
-              fi
-              ;;
-            workflow_dispatch) ;;
+            merge_group|pull_request)
+            if [[ "$REPOSITORY" != f5-sales-demo/xcsh ]]; then
+              echo "::error::Docker-capable lint is forbidden for fork pull requests."
+              exit 1
+            fi
+            if [[ "$SOCKETLESS_RUNNER_LABEL" != ubuntu-latest ||
+              "$CONTAINER_BUILD_RUNNER_LABEL" != ubuntu-24.04 ]]; then
+              echo "::error::Untrusted lint requires the xcsh hosted runners."
+              exit 1
+            fi
+            ;;
+          workflow_dispatch) ;;
             *)
               echo "::error::Docker-capable lint requires a same-repository PR or manual dispatch."
               exit 1
@@ -86,23 +94,32 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ inputs.container_build_runner_label || 'ubuntu-24.04' }}
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.repository == 'f5-sales-demo/xcsh' &&
+       (github.event_name == 'pull_request' || github.event_name == 'merge_group'))
+    runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}
     env:
       QUALIFIED_BIOME_VERSION: "2.6.9"
-    # Scoped to what the linter needs: read code/packages, write commit statuses
-    # and PR annotations. The shell-unit-tests job below gets contents:read only.
     permissions:
       contents: read
-      packages: read # pull the pinned Super-Linter container image
-      statuses: write # publish the lint status context
-      pull-requests: write # annotate pull requests with lint findings
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.merge_group.head_sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify merge-group commit range
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$HEAD_SHA" && "$GITHUB_SHA" == "$HEAD_SHA" ]]
+          git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
 
       # This scanner is managed and synced verbatim. Enforce its portability
       # where it is authored; checking a downstream caller's stale copy blocks
@@ -161,11 +178,7 @@ jobs:
       # a committed absolute symlink or hardcoded home directory fails fast.
       #
       # Runs the CANONICAL copy of the script (docs-control main) against the HEAD
-      # working tree. Never execute a privileged gate from the untrusted PR head:
-      #   1. This job holds statuses:write and pull-requests:write, so executing a
-      #      PR's own copy of the script would hand those scopes to PR-authored code.
-      #   2. Gating on the head's copy would let a PR delete the file to skip the
-      #      gate entirely.
+      # working tree. A PR must not be able to modify or delete its own check.
       # The script only reads git metadata and tracked file contents, so trusted
       # logic over untrusted data is safe.
       #
@@ -177,13 +190,18 @@ jobs:
       - name: Check repository hygiene
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           script=scripts/check-repo-hygiene.sh
           branch="${DEFAULT_BRANCH:-main}"
-          git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+          baseline="$QUEUE_BASE_SHA"
+          if [[ -z "$baseline" ]]; then
+            git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+            baseline="origin/${branch}"
+          fi
           # Opt-out is still "the repo does not carry the script" (skip_files), unchanged.
-          if ! git cat-file -e "origin/${branch}:${script}" 2>/dev/null; then
+          if ! git cat-file -e "${baseline}:${script}" 2>/dev/null; then
             echo "The default branch does not carry ${script} yet; nothing to enforce."
             exit 0
           fi
@@ -238,13 +256,18 @@ jobs:
       - name: Check for hardcoded locale lists
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           script=scripts/locale-lint.sh
           branch="${DEFAULT_BRANCH:-main}"
-          git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+          baseline="$QUEUE_BASE_SHA"
+          if [[ -z "$baseline" ]]; then
+            git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+            baseline="origin/${branch}"
+          fi
           # Opt-out is still "the repo does not carry the script" (skip_files), unchanged.
-          if ! git cat-file -e "origin/${branch}:${script}" 2>/dev/null; then
+          if ! git cat-file -e "${baseline}:${script}" 2>/dev/null; then
             echo "The default branch does not carry ${script}; nothing to enforce."
             exit 0
           fi
@@ -316,13 +339,15 @@ jobs:
 
       - name: Run Biome
         env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
+          BASE_REF: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || 'main') }}
         run: |
           # Keep this gate scoped to the pull request: existing Biome findings
           # outside a change must not fail unrelated work. NUL delimiters retain
           # exact path names through Git, the filter, and Biome's argv.
+          changed_files=$(mktemp)
+          trap 'rm -f "$changed_files"' EXIT
+          git diff --name-only -z --diff-filter=ACMR "${BASE_REF}...HEAD" -- > "$changed_files"
           mapfile -d '' -t biome_files < <(
-            git diff --name-only -z --diff-filter=ACMR "origin/${BASE_REF}...HEAD" |
               while IFS= read -r -d '' path; do
                 case "$path" in
                   node_modules/*|.terraform/*|dist/*|build/*|vendor/*)
@@ -331,7 +356,7 @@ jobs:
                     printf '%s\0' "$path"
                     ;;
                 esac
-              done
+              done < "$changed_files"
           )
           if ((${#biome_files[@]})); then
             # A repository's native Biome configuration may intentionally ignore
@@ -351,10 +376,10 @@ jobs:
       # pages it touches.
       - name: Lint MDX prose
         env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
+          BASE_REF: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || 'main') }}
         run: |
           if [ -f scripts/lint-mdx-prose.sh ]; then
-            bash scripts/lint-mdx-prose.sh --changed "origin/${BASE_REF}"
+            bash scripts/lint-mdx-prose.sh --changed "$BASE_REF"
           else
             echo "scripts/lint-mdx-prose.sh not present in this repository — skipping"
           fi
@@ -390,6 +415,12 @@ jobs:
               echo "VALIDATE_RUST_${edition}=false" >> "$GITHUB_ENV"
             fi
           done
+
+      - name: Set up uv for hosted xcsh lint
+        if: github.repository == 'f5-sales-demo/xcsh' && runner.environment == 'github-hosted'
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          enable-cache: false
 
       - name: Audit xcsh current workflow dependencies
         if: github.repository == 'f5-sales-demo/xcsh'
@@ -449,9 +480,9 @@ jobs:
 
       - name: Run native shell formatting
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || '' }}
           EVENT_NAME: ${{ github.event_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           SHFMT_DIR=$(mktemp -d "${RUNNER_TEMP}/native-shfmt.XXXXXX")
@@ -475,7 +506,7 @@ jobs:
           from pathlib import Path
 
           event = os.environ["EVENT_NAME"]
-          if event == "pull_request":
+          if event in {"pull_request", "merge_group"}:
               base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
               if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (base, head)):
                   raise ValueError("Shell formatting requires valid base and head identities")
@@ -564,7 +595,7 @@ jobs:
         continue-on-error: true
         uses: super-linter/super-linter@4ce20838b8ab83717e78138c5b3a1407148e0918 # v8.7.0
         env:
-          DEFAULT_BRANCH: main
+          DEFAULT_BRANCH: ${{ github.event.merge_group.base_sha || 'main' }}
           # Redirect Python tool caches out of $GITHUB_WORKSPACE so
           # TRIVY's filesystem walker never sees them. TRIVY 0.69.3
           # lstat()s entries BEFORE consulting skip-dirs, so dangling
@@ -573,7 +604,6 @@ jobs:
           MYPY_CACHE_DIR: /tmp/mypy_cache
           RUFF_CACHE_DIR: /tmp/ruff_cache
           PYTEST_ADDOPTS: --cache-dir=/tmp/pytest_cache
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Disable Biome in Super-Linter — handled by the biomejs/setup-biome
           # step above, which runs the pinned Biome version instead of the
           # container's bundled version. Authority boundary: setup-biome owns JS/TS/JSON/JSX;
@@ -645,7 +675,10 @@ jobs:
           # .mypy_cache, .ruff_cache, .pytest_cache so the fs walker
           # doesn't hit dangling symlinks mid-run). See issue #377.
           TRIVY_CONFIG_FILE: trivy.yaml
-          SAVE_SUPER_LINTER_SUMMARY: false
+          MULTI_STATUS: false
+          ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
+          ENABLE_GITHUB_ACTIONS_STEP_SUMMARY: true
+          SAVE_SUPER_LINTER_SUMMARY: true
           # Successful runs retain warnings and errors while omitting verbose
           # per-validator success output. Failure diagnostics remain complete.
           SUPPRESS_OUTPUT_ON_SUCCESS: true
@@ -819,6 +852,12 @@ jobs:
             exit 1
           fi
 
+      - name: Install pinned Spectral on hosted Linux
+        if: runner.environment == 'github-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''
+        run: |
+          npm install --prefix "$RUNNER_TEMP/spectral" --ignore-scripts --no-audit --no-fund @stoplight/spectral-cli@6.16.3
+          echo "$RUNNER_TEMP/spectral/node_modules/.bin" >> "$GITHUB_PATH"
+
       # Spectral is immutable in the container-build runner image. Running it
       # natively avoids a second Docker action image while retaining the
       # repository ruleset, JSON/YAML coverage, GitHub annotations, and
@@ -827,10 +866,11 @@ jobs:
         id: spectral
         if: hashFiles('.spectral.yaml', '.spectral.yml') != ''
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || '' }}
           EVENT_NAME: ${{ github.event_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}
           NODE_OPTIONS: --max-old-space-size=4096
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -849,15 +889,15 @@ jobs:
           candidate_manifest="$RUNNER_TEMP/spectral-candidates"
           target_manifest="$RUNNER_TEMP/spectral-targets"
           case "$EVENT_NAME" in
-            pull_request)
+            pull_request|merge_group)
               if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
                 [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-                echo "::error::pull-request Spectral discovery requires exact base and head SHAs"
+                echo "::error::Spectral discovery requires exact base and head SHAs"
                 exit 1
               fi
               if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null ||
                 ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
-                echo "::error::Spectral discovery cannot resolve the pull-request base/head"
+                echo "::error::Spectral discovery cannot resolve the candidate base/head"
                 exit 1
               fi
               git diff --name-only --diff-filter=ACMR -z \
@@ -939,6 +979,10 @@ jobs:
           else
             spectral_command=(bash -c 'echo "No tracked OpenAPI documents require Spectral linting."')
           fi
+          if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
+            "${spectral_command[@]}"
+            exit
+          fi
           profile_dir="$RUNNER_TEMP/workload-profile-spectral"
           rm -rf -- "$profile_dir"
           install -d -m 0700 "$profile_dir"
@@ -952,7 +996,7 @@ jobs:
 
       - name: Validate Spectral profile
         id: spectral_profile
-        if: always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''
+        if: always() && runner.environment == 'self-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''
         continue-on-error: true
         env:
           SPECTRAL_OUTCOME: ${{ steps.spectral.outcome }}
@@ -989,7 +1033,7 @@ jobs:
 
       - name: Upload Spectral profile
         id: spectral_profile_upload
-        if: always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''
+        if: always() && runner.environment == 'self-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -1002,13 +1046,17 @@ jobs:
         if: always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''
         env:
           SPECTRAL_OUTCOME: ${{ steps.spectral.outcome }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROFILE_OUTCOME: ${{ steps.spectral_profile.outcome }}
           PROFILE_UPLOAD_OUTCOME: ${{ steps.spectral_profile_upload.outcome }}
         run: |
-          if [[ "$SPECTRAL_OUTCOME" != success ||
-            "$PROFILE_OUTCOME" != success ||
-            "$PROFILE_UPLOAD_OUTCOME" != success ]]; then
-            echo "::error::Spectral or its required profiling evidence failed"
+          if [[ "$SPECTRAL_OUTCOME" != success ]]; then
+            echo "::error::Spectral failed"
+            exit 1
+          fi
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted &&
+            ("$PROFILE_OUTCOME" != success || "$PROFILE_UPLOAD_OUTCOME" != success) ]]; then
+            echo "::error::Required Spectral profiling evidence failed"
             exit 1
           fi
 
@@ -1016,13 +1064,14 @@ jobs:
     name: Shell Unit Tests
     env:
       CONSUMER_TERRAFORM_VERSION: ${{ inputs.consumer_terraform_version || (github.repository == 'f5-sales-demo/multi-cloud-networking' && '1.16.3' || '1.17.2') }}
-    runs-on: ${{ inputs.socketless_runner_label || 'ubuntu-latest' }}
+    runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.merge_group.head_sha || github.sha }}
           persist-credentials: false
 
       # Consumer fixtures keep their declared Core constraints. Validate the
