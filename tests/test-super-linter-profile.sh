@@ -19,12 +19,7 @@ workflow = yaml.safe_load(text)
 assert set(workflow["jobs"]) == {"trust-gate", "lint", "shell-unit-tests"}
 assert workflow["jobs"]["lint"]["name"] == "Lint Code Base"
 assert workflow["jobs"]["shell-unit-tests"]["name"] == "Shell Unit Tests"
-assert workflow["jobs"]["lint"]["permissions"] == {
-    "contents": "read",
-    "statuses": "write",
-    "pull-requests": "write",
-    "packages": "read",
-}
+assert workflow["jobs"]["lint"]["permissions"] == {"contents": "read"}
 steps = workflow["jobs"]["lint"]["steps"]
 by_name = {step.get("name"): step for step in steps}
 required = (
@@ -167,6 +162,12 @@ assert subprocess.run(
 ).returncode != 0
 
 assert lint["env"]["SUPPRESS_OUTPUT_ON_SUCCESS"] is True
+assert lint["env"]["MULTI_STATUS"] is False
+assert lint["env"]["ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT"] is False
+assert lint["env"]["ENABLE_GITHUB_ACTIONS_STEP_SUMMARY"] is True
+assert lint["env"]["SAVE_SUPER_LINTER_SUMMARY"] is True
+assert "GITHUB_TOKEN" not in lint["env"]
+assert "github.event.merge_group.base_sha" in lint["env"]["DEFAULT_BRANCH"]
 assert "stoplightio/spectral-action" not in text
 
 spectral = by_name["Run native Spectral OpenAPI lint"]
@@ -174,10 +175,11 @@ assert spectral["id"] == "spectral"
 assert spectral["if"] == "hashFiles('.spectral.yaml', '.spectral.yml') != ''"
 assert spectral.get("continue-on-error") is True
 assert spectral["env"] == {
-    "BASE_SHA": "${{ github.event.pull_request.base.sha || '' }}",
+    "BASE_SHA": "${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || '' }}",
     "EVENT_NAME": "${{ github.event_name }}",
-    "HEAD_SHA": "${{ github.event.pull_request.head.sha || github.sha }}",
+    "HEAD_SHA": "${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}",
     "NODE_OPTIONS": "--max-old-space-size=4096",
+    "RUNNER_ENVIRONMENT": "${{ runner.environment }}",
 }
 for fragment in (
     "spectral --version",
@@ -321,6 +323,7 @@ with tempfile.TemporaryDirectory() as directory:
         "GITHUB_RUN_ATTEMPT": "1",
         "GITHUB_JOB": "lint",
         "SPECTRAL_ARGS_FILE": str(args_file),
+        "RUNNER_ENVIRONMENT": "self-hosted",
         "BASE_SHA": base_sha,
         "EVENT_NAME": "pull_request",
         "HEAD_SHA": head_sha,
@@ -335,7 +338,18 @@ with tempfile.TemporaryDirectory() as directory:
         b"--fail-severity", b"error", b"./-api.yaml", b"./api.json",
     ]
 
-    env["EVENT_NAME"] = "workflow_dispatch"
+    env.update(EVENT_NAME="merge_group", RUNNER_ENVIRONMENT="github-hosted")
+    args_file.unlink()
+    result = subprocess.run(
+        ["bash", "-c", spectral["run"]], cwd=root, env=env, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert args_file.read_bytes().split(b"\0")[:-1] == [
+        b"lint", b"--ruleset", b".spectral.yaml", b"--format", b"github-actions",
+        b"--fail-severity", b"error", b"./-api.yaml", b"./api.json",
+    ]
+
+    env.update(EVENT_NAME="workflow_dispatch", RUNNER_ENVIRONMENT="self-hosted")
     args_file.unlink()
     result = subprocess.run(
         ["bash", "-c", spectral["run"]],
@@ -365,7 +379,7 @@ with tempfile.TemporaryDirectory() as directory:
 
 spectral_profile = by_name["Validate Spectral profile"]
 assert spectral_profile["id"] == "spectral_profile"
-assert spectral_profile["if"] == "always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''"
+assert spectral_profile["if"] == "always() && runner.environment == 'self-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''"
 assert spectral_profile.get("continue-on-error") is True
 for fragment in (
     "workload-profile.schema.json",
@@ -377,7 +391,7 @@ for fragment in (
 
 spectral_upload = by_name["Upload Spectral profile"]
 assert spectral_upload["id"] == "spectral_profile_upload"
-assert spectral_upload["if"] == "always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''"
+assert spectral_upload["if"] == "always() && runner.environment == 'self-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''"
 assert spectral_upload.get("continue-on-error") is True
 assert spectral_upload["uses"] == "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
 assert spectral_upload["with"] == {
@@ -391,19 +405,21 @@ spectral_gate = by_name["Preserve Spectral conclusion"]
 assert spectral_gate["if"] == "always() && hashFiles('.spectral.yaml', '.spectral.yml') != ''"
 assert spectral_gate["env"] == {
     "SPECTRAL_OUTCOME": "${{ steps.spectral.outcome }}",
+    "RUNNER_ENVIRONMENT": "${{ runner.environment }}",
     "PROFILE_OUTCOME": "${{ steps.spectral_profile.outcome }}",
     "PROFILE_UPLOAD_OUTCOME": "${{ steps.spectral_profile_upload.outcome }}",
 }
-for name in spectral_gate["env"]:
+outcomes = {name: "success" for name in spectral_gate["env"] if name.endswith("_OUTCOME")}
+for name in outcomes:
     assert f'"${name}" != success' in spectral_gate["run"]
-spectral_base_env = os.environ | {name: "success" for name in spectral_gate["env"]}
+spectral_base_env = os.environ | outcomes | {"RUNNER_ENVIRONMENT": "self-hosted"}
 assert subprocess.run(
     ["bash", "-c", spectral_gate["run"]],
     env=spectral_base_env,
     capture_output=True,
     check=False,
 ).returncode == 0
-for failed_outcome in spectral_gate["env"]:
+for failed_outcome in outcomes:
     failure_env = spectral_base_env | {failed_outcome: "failure"}
     assert subprocess.run(
         ["bash", "-c", spectral_gate["run"]],

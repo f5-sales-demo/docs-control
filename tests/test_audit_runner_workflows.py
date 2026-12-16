@@ -649,9 +649,9 @@ jobs:
                 "ubuntu-latest",
                 "ubuntu-24.04",
                 {
-                    "trust-gate": MODULE.HOSTED_SOCKET_EXPR,
-                    "lint": MODULE.HOSTED_BUILD_EXPR,
-                    "shell-unit-tests": MODULE.HOSTED_SOCKET_EXPR,
+                    "trust-gate": MODULE.XCSH_HOSTED_SOCKET_EXPR,
+                    "lint": MODULE.XCSH_HOSTED_BUILD_EXPR,
+                    "shell-unit-tests": MODULE.XCSH_HOSTED_SOCKET_EXPR,
                 },
             ),
         }
