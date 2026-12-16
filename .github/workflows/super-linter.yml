@@ -195,7 +195,7 @@ jobs:
           set -euo pipefail
           script=scripts/check-repo-hygiene.sh
           branch="${DEFAULT_BRANCH:-main}"
-          baseline="$QUEUE_BASE_SHA"
+          baseline="${QUEUE_BASE_SHA:-}"
           if [[ -z "$baseline" ]]; then
             git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
             baseline="origin/${branch}"
@@ -261,7 +261,7 @@ jobs:
           set -euo pipefail
           script=scripts/locale-lint.sh
           branch="${DEFAULT_BRANCH:-main}"
-          baseline="$QUEUE_BASE_SHA"
+          baseline="${QUEUE_BASE_SHA:-}"
           if [[ -z "$baseline" ]]; then
             git fetch --no-tags --quiet origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
             baseline="origin/${branch}"
