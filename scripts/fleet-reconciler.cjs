@@ -814,7 +814,7 @@ function desiredRepositorySettings(config, repo) {
     fail(`repository settings override contains unsupported fields for ${repo}`);
   return { ...base, ...override };
 }
-function desiredProtection(config, repo) {
+function desiredProtection(config, repo, mergeQueueActive = false) {
   const base = (config.branch_protection || []).find((entry) => entry.branch === 'main');
   if (!base) return null;
   const override = config.repo_overrides?.[repo] || {};
@@ -843,7 +843,12 @@ function desiredProtection(config, repo) {
   checks.sort((a, b) => a.context.localeCompare(b.context) || a.app_id - b.app_id);
   return {
     enforce_admins: base.enforce_admins,
-    required_status_checks: { ...requiredStatusChecks, contexts: [], checks },
+    required_status_checks: {
+      ...requiredStatusChecks,
+      strict: mergeQueueActive ? false : requiredStatusChecks.strict,
+      contexts: [],
+      checks,
+    },
     required_pull_request_reviews: base.required_pull_request_reviews,
     restrictions: base.restrictions,
     required_linear_history: base.required_linear_history,
@@ -933,6 +938,46 @@ async function readCurrentProtection(api, owner, repo) {
     throw error;
   }
 }
+// Operators activate and remove the queue explicitly. Reconciliation relaxes
+// classic freshness only while GitHub verifies the exact queue rule and checks.
+async function verifiedMainMergeQueue(api, owner, repo, config) {
+  const spec = config.repo_overrides?.[repo]?.main_merge_queue;
+  if (!spec) return false;
+  const repository = `${owner}/${repo}`;
+  const rules = await api.request(`repos/${repository}/rules/branches/main`, {
+    operationName: `read effective main rules for ${repo}`,
+  });
+  const queue = rules.find(
+    (rule) =>
+      rule.type === 'merge_queue' && rule.ruleset_source_type === 'Repository' && rule.ruleset_source === repository,
+  );
+  if (!queue) return false;
+  const ruleset = await api.request(`repos/${repository}/rulesets/${queue.ruleset_id}`, {
+    operationName: `verify exact main merge queue for ${repo}`,
+  });
+  const refs = ruleset.conditions?.ref_name;
+  const queueChecks = rules.find(
+    (rule) => rule.type === 'required_status_checks' && rule.ruleset_id === queue.ruleset_id,
+  )?.parameters;
+  const expectedChecks = desiredProtection(config, repo).required_status_checks.checks.map(
+    ({ context }) => `${context}:${spec.integration_id}`,
+  );
+  const actualChecks = queueChecks?.required_status_checks
+    ?.map(({ context, integration_id }) => `${context}:${integration_id}`)
+    .sort();
+  return (
+    ruleset.name === spec.ruleset_name &&
+    ruleset.enforcement === 'active' &&
+    ruleset.target === 'branch' &&
+    ruleset.bypass_actors?.length === 0 &&
+    JSON.stringify(refs?.include) === '["refs/heads/main"]' &&
+    refs?.exclude?.length === 0 &&
+    Object.keys(settingsDelta(queue.parameters || {}, spec.parameters)).length === 0 &&
+    queueChecks?.strict_required_status_checks_policy === false &&
+    JSON.stringify(actualChecks) === JSON.stringify(expectedChecks)
+  );
+}
+
 async function reconcileSettings(options) {
   const { api, owner, inventory, config, selection, mode } = options;
   const repos = parseSelection(selection, inventory);
@@ -976,7 +1021,8 @@ async function reconcileSettings(options) {
       });
     }
     const normalizedProtection = await readCurrentProtection(api, owner, repo);
-    const wantedProtection = desiredProtection(config, repo);
+    const mergeQueueActive = await verifiedMainMergeQueue(api, owner, repo, config);
+    const wantedProtection = desiredProtection(config, repo, mergeQueueActive);
     const aggregateDelta =
       JSON.stringify(aggregateProtection(normalizedProtection)) ===
       JSON.stringify(aggregateProtection(wantedProtection))
@@ -1107,4 +1153,5 @@ module.exports = {
   requireSha,
   settingsDelta,
   validateManifest,
+  verifiedMainMergeQueue,
 };

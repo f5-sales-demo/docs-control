@@ -30,7 +30,7 @@ const xcshLinkedIssueScript = new AsyncFunction(
   'github',
   'context',
   'core',
-  extractScript(path.join(root, 'workflows/super-linter.yml'), "Check this pull request's linked issues"),
+  extractScript(path.join(root, 'workflows/super-linter.yml'), 'Verify linked issue or authenticated automation'),
 );
 const localLinkedIssueScript = new AsyncFunction(
   'github',
@@ -130,7 +130,7 @@ async function runUnlinkedRelease(pullRequest, script = linkedIssueScript, autom
 async function testAuthenticatedGeneratedReleasePassesWithoutIssue() {
   for (const script of [linkedIssueScript, xcshLinkedIssueScript]) {
     const result = await runUnlinkedRelease(generatedReleasePull, script);
-    assert.deepEqual(result.graphqlCalls, []);
+    assert.equal(result.graphqlCalls.length, script === xcshLinkedIssueScript ? 1 : 0);
     assert.deepEqual(result.failures, []);
     assert.match(result.info[0], /authenticated generated release v20\.23\.0/);
   }
@@ -158,6 +158,7 @@ async function testGeneratedReleaseBoundaryFailsClosed() {
     },
     {
       name: 'mismatched title version',
+      requiresReleaseMetadata: true,
       pull: { ...generatedReleasePull, title: 'chore: bump version to v20.24.0' },
     },
     {
@@ -170,11 +171,16 @@ async function testGeneratedReleaseBoundaryFailsClosed() {
     },
     {
       name: 'missing generator marker',
+      requiresReleaseMetadata: true,
       pull: { ...generatedReleasePull, body: 'Release details.' },
     },
   ];
-  for (const { name, pull } of cases) {
+  for (const { name, pull, requiresReleaseMetadata } of cases) {
     for (const script of [linkedIssueScript, xcshLinkedIssueScript]) {
+      if (script === xcshLinkedIssueScript && requiresReleaseMetadata) {
+        await assert.rejects(runUnlinkedRelease(pull, script), /invalid release metadata/, name);
+        continue;
+      }
       const result = await runUnlinkedRelease(pull, script);
       assert.equal(result.graphqlCalls.length, 1, name);
       assert.equal(result.failures.length, 1, name);
@@ -228,7 +234,7 @@ async function testExactRenovateIdentityPassesAndLookalikesFailClosed() {
   };
   for (const script of linkedScripts) {
     const accepted = await runUnlinkedRenovate(exact, script);
-    assert.deepEqual(accepted.graphqlCalls, []);
+    assert.equal(accepted.graphqlCalls.length, script === xcshLinkedIssueScript ? 1 : 0);
     assert.deepEqual(accepted.failures, []);
     assert.match(accepted.info[0], /configured Renovate App bot ID 987654/);
     const cases = [
@@ -249,6 +255,76 @@ async function testExactRenovateIdentityPassesAndLookalikesFailClosed() {
   }
 }
 
+async function testExactMergeGroupAndReleaseBase() {
+  const base = 'a'.repeat(40);
+  const synthetic = 'b'.repeat(40);
+  const tree = 'c'.repeat(40);
+  const releaseHead = 'd'.repeat(40);
+  const group = {
+    base_ref: 'refs/heads/main',
+    base_sha: base,
+    head_ref: `refs/heads/gh-readonly-queue/main/pr-80-${base}`,
+    head_sha: synthetic,
+    head_commit: { tree_id: tree },
+  };
+  const event = {
+    ...context,
+    eventName: 'merge_group',
+    ref: group.head_ref,
+    sha: synthetic,
+    payload: { action: 'checks_requested', merge_group: group },
+  };
+  const pull = {
+    ...generatedReleasePull,
+    state: 'open',
+    head: { ...generatedReleasePull.head, sha: releaseHead },
+    base: { ref: 'main', repo: generatedReleasePull.head.repo },
+  };
+  const entry = { position: 1, baseCommit: { oid: base }, headCommit: { oid: synthetic } };
+  const core = {
+    info: () => {},
+    setFailed: (message) => {
+      throw new Error(message);
+    },
+  };
+  const run = ({ queueEntry = entry, parent = base, releaseTree = tree } = {}) =>
+    xcshLinkedIssueScript(
+      {
+        graphql: async (_query, variables) => {
+          assert.deepEqual(variables, { ...context.repo, number: 80, queued: true });
+          return {
+            repository: {
+              pullRequest: { mergeQueueEntry: queueEntry, closingIssuesReferences: { nodes: [] } },
+            },
+          };
+        },
+        rest: {
+          pulls: { get: async () => ({ data: pull }) },
+          git: {
+            getCommit: async ({ commit_sha }) => {
+              assert.equal(commit_sha, releaseHead);
+              return { data: { parents: [{ sha: parent }], tree: { sha: releaseTree } } };
+            },
+          },
+        },
+      },
+      event,
+      core,
+    );
+  const previousLogin = process.env.RELEASE_AUTOMATION_LOGIN;
+  process.env.RELEASE_AUTOMATION_LOGIN = 'release-automation';
+  try {
+    await run();
+    await assert.rejects(run({ queueEntry: null }), /no longer bound/);
+    await assert.rejects(run({ queueEntry: { ...entry, headCommit: { oid: releaseHead } } }), /no longer bound/);
+    await assert.rejects(run({ parent: releaseHead }), /must be regenerated from queue base/);
+    await assert.rejects(run({ releaseTree: releaseHead }), /must be regenerated from queue base/);
+  } finally {
+    if (previousLogin === undefined) delete process.env.RELEASE_AUTOMATION_LOGIN;
+    else process.env.RELEASE_AUTOMATION_LOGIN = previousLogin;
+  }
+}
+
 await testExactPullRequestQueryPasses();
 await testMissingLinkFailsWithGuidance();
 await testGraphqlFailureFailsClosed();
@@ -256,4 +332,5 @@ await testAuthenticatedGeneratedReleasePassesWithoutIssue();
 await testGeneratedReleaseBoundaryFailsClosed();
 await testMissingAutomationIdentityFailsClosed();
 await testExactRenovateIdentityPassesAndLookalikesFailClosed();
+await testExactMergeGroupAndReleaseBase();
 console.log('PASS: linked-issue PR behavior is deterministic and fails closed');
