@@ -99,6 +99,13 @@ BUILD_EXPR = "${{ inputs.container_build_runner_label || 'managed-container-buil
 HOSTED_SOCKET_EXPR = "${{ inputs.socketless_runner_label || 'ubuntu-latest' }}"
 HOSTED_BUILD_EXPR = "${{ inputs.container_build_runner_label || 'ubuntu-24.04' }}"
 # fmt: off
+XCSH_LINKED_ISSUE_ROUTE = "${{ github.repository == 'f5-sales-demo/xcsh' && 'ubuntu-latest' || 'managed-socketless' }}"  # fmt: skip
+XCSH_UNTRUSTED_LINT = (
+    "github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || "
+    "(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository))"
+)
+XCSH_HOSTED_SOCKET_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}}}"
+XCSH_HOSTED_BUILD_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}}}"
 CANONICAL_SUPER_LINTER_INPUTS = {
     "socketless_runner_label": "${{ github.repository == 'f5-sales-demo/xcsh' && 'xcsh-socketless' || 'managed-socketless' }}",
     "container_build_runner_label": "${{ github.repository == 'f5-sales-demo/xcsh' && 'xcsh-container-build' || 'managed-container-build' }}",
@@ -948,8 +955,12 @@ def canonical_route_label(value, repository):
     """Resolve only exact governed scalar or fork-safe compute expressions."""
     value = tuple(value) if isinstance(value, list) else value
     value = canonical_caller_label(value, repository)
-    if value in {HOSTED_SOCKET_EXPR, HOSTED_BUILD_EXPR}:
-        return "ubuntu-latest" if value == HOSTED_SOCKET_EXPR else "ubuntu-24.04"
+    if value == XCSH_LINKED_ISSUE_ROUTE:
+        return "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
+    if value in {HOSTED_SOCKET_EXPR, XCSH_HOSTED_SOCKET_EXPR}:
+        return "ubuntu-latest"
+    if value in {HOSTED_BUILD_EXPR, XCSH_HOSTED_BUILD_EXPR}:
+        return "ubuntu-24.04"
     if value == RELEASE_CHAIN_LINKED_ISSUE_ROUTE_EXPRESSION:
         if repository in RELEASE_CHAIN_REPOSITORIES:
             return "ubuntu-latest"

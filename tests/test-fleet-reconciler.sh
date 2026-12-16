@@ -5,7 +5,7 @@ node - "$root/scripts/fleet-reconciler.cjs" <<'NODE'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {ACTIVE_PR_LIMIT, ApiQueue, aggregateProtection, assertAttestableRecovery, branchName, closeMergedReconciliationIssues, contentDiff, currentProtection, desiredEntries, desiredRepositorySettings, desiredProtection, managedCommitMessage, manifestStateDigest, parseSelection, readCurrentProtection, readManagedTree, reconcileContent, reconciliationBranchPrefix, requireSha, retireCurrentContentPrs, retireSupersededContentPrs, settingsDelta, validateManifest} = require(process.argv[2]);
+const {ACTIVE_PR_LIMIT, ApiQueue, aggregateProtection, assertAttestableRecovery, branchName, closeMergedReconciliationIssues, contentDiff, currentProtection, desiredEntries, desiredRepositorySettings, desiredProtection, managedCommitMessage, manifestStateDigest, parseSelection, readCurrentProtection, readManagedTree, reconcileContent, reconciliationBranchPrefix, requireSha, retireCurrentContentPrs, retireSupersededContentPrs, settingsDelta, validateManifest, verifiedMainMergeQueue} = require(process.argv[2]);
 (async () => {
 const sha = 'a'.repeat(40);
 const fullName = (owner, repo) => `${owner}/${repo}`;
@@ -80,6 +80,26 @@ const xcshProtection = desiredProtection(canonicalSettings, 'xcsh');
 assert.deepEqual(xcshProtection.required_status_checks.checks, [
   {context:'Check linked issues',app_id:-1}, {context:'lint / Lint Code Base',app_id:-1}, {context:'lint / Shell Unit Tests',app_id:-1},
 ]);
+assert.equal(xcshProtection.required_status_checks.strict, true);
+assert.equal(desiredProtection(canonicalSettings, 'xcsh', true).required_status_checks.strict, false);
+(async () => {
+  const spec = canonicalSettings.repo_overrides.xcsh.main_merge_queue;
+  const rules = [
+    {type:'merge_queue',ruleset_id:123,ruleset_source_type:'Repository',ruleset_source:'f5-sales-demo/xcsh',parameters:spec.parameters},
+    {type:'required_status_checks',ruleset_id:123,parameters:{strict_required_status_checks_policy:false,
+      required_status_checks:xcshProtection.required_status_checks.checks.map(({context}) => ({context,integration_id:spec.integration_id}))}},
+  ];
+  const ruleset = {name:spec.ruleset_name,enforcement:'active',target:'branch',bypass_actors:[],
+    conditions:{ref_name:{include:['refs/heads/main'],exclude:[]}}};
+  const stub = (activeRules, current = ruleset) => ({
+    request: async (path) => path.endsWith('/rules/branches/main') ? activeRules : current,
+  });
+  assert.equal(await verifiedMainMergeQueue(stub(rules), 'f5-sales-demo', 'xcsh', canonicalSettings), true);
+  assert.equal(await verifiedMainMergeQueue(stub([]), 'f5-sales-demo', 'xcsh', canonicalSettings), false);
+  assert.equal(await verifiedMainMergeQueue(stub(rules.slice(0, 1)), 'f5-sales-demo', 'xcsh', canonicalSettings), false);
+  assert.equal(await verifiedMainMergeQueue(stub(rules, {...ruleset,bypass_actors:[{actor_id:7}]}), 'f5-sales-demo', 'xcsh', canonicalSettings), false);
+  assert.equal(await verifiedMainMergeQueue(stub(rules, {...ruleset,conditions:{ref_name:{include:['refs/heads/*'],exclude:[]}}}), 'f5-sales-demo', 'xcsh', canonicalSettings), false);
+})().catch((error) => { console.error(error); process.exitCode = 1; });
 const mixedCaseProtection = desiredProtection({branch_protection:[{branch:'main',required_status_checks:{strict:true,contexts:['Python test suite','lint / Lint Code Base']}}]}, 'one');
 assert.deepEqual(mixedCaseProtection.required_status_checks.checks.map(x => x.context), ['lint / Lint Code Base','Python test suite']);
 assert.deepEqual(aggregateProtection(attestedProtection).required_status_checks, {strict:true,contexts:['Check linked issues','lint / Lint Code Base','lint / Shell Unit Tests']});

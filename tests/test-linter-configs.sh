@@ -922,8 +922,8 @@ else
     "workflow_call.rust_edition must default to edition 2021"
 fi
 
-if [ "$(grep -Fc "runs-on: \${{ inputs.socketless_runner_label || 'ubuntu-latest' }}" "$SL_YML")" -eq 2 ] &&
-  [ "$(grep -Fc "runs-on: \${{ inputs.container_build_runner_label || 'ubuntu-24.04' }}" "$SL_YML")" -eq 1 ] &&
+if [ "$(grep -F "runs-on:" "$SL_YML" | grep -Fc "|| inputs.socketless_runner_label || 'ubuntu-latest' }}")" -eq 2 ] &&
+  [ "$(grep -F "runs-on:" "$SL_YML" | grep -Fc "|| inputs.container_build_runner_label || 'ubuntu-24.04' }}")" -eq 1 ] &&
   ! grep -Fq 'fromJSON(format(' "$SL_YML"; then
   pass "5e.1a direct governance lint defaults to hosted runners"
 else
@@ -1056,12 +1056,8 @@ else
 fi
 
 # ════════════════════════════════════════════════════════════════════
-# SECTION 5f: the repo-hygiene gate never executes PR-head code.
-#             The Lint Code Base job holds
-#             statuses:write and pull-requests:write, so running a PR's own
-#             copy of the script would hand those scopes to PR-authored code,
-#             and gating on the head's copy would let a PR delete the file to
-#             skip the gate.
+# SECTION 5f: run the canonical repo-hygiene gate so a PR cannot bypass the
+#             gate by changing or deleting the repository copy.
 # ════════════════════════════════════════════════════════════════════
 echo ""
 echo "=== Section 5f: repo-hygiene gate trust boundary ==="
@@ -1135,7 +1131,7 @@ for pair in "5f.9:HYG:check-repo-hygiene.sh" "5f.10:LOC:locale-lint.sh"; do
   which=${rest%%:*}
   name=${rest##*:}
   if [ "$which" = "HYG" ]; then step="$HYG_STEP"; else step="$LOCALE_STEP"; fi
-  if printf '%s' "$step" | grep -qE 'git cat-file -e "origin/\$\{branch\}:\$\{script\}"'; then
+  if printf '%s' "$step" | grep -Fq 'git cat-file -e "${baseline}:${script}"'; then
     pass "${num} ${name} keeps the default-branch presence gate (skip_files opt-out)"
   else
     fail "${num} ${name} keeps the default-branch presence gate (skip_files opt-out)" \
@@ -1976,10 +1972,12 @@ workflow = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 steps = workflow["jobs"]["lint"]["steps"]
 biome = next(step for step in steps if step.get("name") == "Run Biome")
 
-assert biome["env"] == {"BASE_REF": "${{ github.base_ref || 'main' }}"}
+assert biome["env"] == {
+    "BASE_REF": "${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || 'main') }}"
+}
 run = biome["run"]
 assert "biome ci ." not in run
-assert 'git diff --name-only -z --diff-filter=ACMR "origin/${BASE_REF}...HEAD"' in run
+assert 'git diff --name-only -z --diff-filter=ACMR "${BASE_REF}...HEAD" -- > "$changed_files"' in run
 assert "mapfile -d '' -t biome_files" in run
 assert 'biome ci --no-errors-on-unmatched -- "${biome_files[@]}"' in run
 assert 'biome ci -- "${biome_files[@]}"' not in run
@@ -2280,6 +2278,7 @@ for name, repository_matches in (("lint", False), ("lint-xcsh", True)):
     for branch in ("feature/example", "governance/reconcile-qualified-xcsh"):
         condition = expression.replace("always()", "True")
         condition = condition.replace("github.repository", repr("f5-sales-demo/xcsh"))
+        condition = condition.replace("github.event_name", repr("pull_request"))
         condition = condition.replace("needs.linked-issue.result", repr("success"))
         condition = condition.replace("github.event.pull_request.head.ref", repr(branch))
         condition = condition.replace("&&", " and ")
