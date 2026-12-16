@@ -948,8 +948,8 @@ async function verifiedMainMergeQueue(api, owner, repo, config) {
     operationName: `read effective main rules for ${repo}`,
   });
   const queue = rules.find(
-    (rule) => rule.type === 'merge_queue' &&
-      rule.ruleset_source_type === 'Repository' && rule.ruleset_source === repository,
+    (rule) =>
+      rule.type === 'merge_queue' && rule.ruleset_source_type === 'Repository' && rule.ruleset_source === repository,
   );
   if (!queue) return false;
   const ruleset = await api.request(`repos/${repository}/rulesets/${queue.ruleset_id}`, {
@@ -962,10 +962,11 @@ async function verifiedMainMergeQueue(api, owner, repo, config) {
   const expectedChecks = desiredProtection(config, repo).required_status_checks.checks.map(
     ({ context }) => `${context}:${spec.integration_id}`,
   );
-  const actualChecks = queueChecks?.required_status_checks?.map(
-    ({ context, integration_id }) => `${context}:${integration_id}`,
-  ).sort();
-  return ruleset.name === spec.ruleset_name &&
+  const actualChecks = queueChecks?.required_status_checks
+    ?.map(({ context, integration_id }) => `${context}:${integration_id}`)
+    .sort();
+  return (
+    ruleset.name === spec.ruleset_name &&
     ruleset.enforcement === 'active' &&
     ruleset.target === 'branch' &&
     ruleset.bypass_actors?.length === 0 &&
@@ -973,7 +974,8 @@ async function verifiedMainMergeQueue(api, owner, repo, config) {
     refs?.exclude?.length === 0 &&
     Object.keys(settingsDelta(queue.parameters || {}, spec.parameters)).length === 0 &&
     queueChecks?.strict_required_status_checks_policy === false &&
-    JSON.stringify(actualChecks) === JSON.stringify(expectedChecks);
+    JSON.stringify(actualChecks) === JSON.stringify(expectedChecks)
+  );
 }
 
 async function reconcileSettings(options) {

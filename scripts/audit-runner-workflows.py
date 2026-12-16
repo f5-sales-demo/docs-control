@@ -940,6 +940,10 @@ def grant_identity(grant):
 
 def canonical_caller_label(value, repository):
     """Resolve the exact governed caller expression for the repository under audit."""
+    if value == XCSH_LINKED_ISSUE_ROUTE:
+        return (
+            "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
+        )
     for name, expression in CANONICAL_SUPER_LINTER_INPUTS.items():
         if value != expression:
             continue
@@ -955,12 +959,14 @@ def canonical_route_label(value, repository):
     """Resolve only exact governed scalar or fork-safe compute expressions."""
     value = tuple(value) if isinstance(value, list) else value
     value = canonical_caller_label(value, repository)
-    if value == XCSH_LINKED_ISSUE_ROUTE:
-        return "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
-    if value in {HOSTED_SOCKET_EXPR, XCSH_HOSTED_SOCKET_EXPR}:
-        return "ubuntu-latest"
-    if value in {HOSTED_BUILD_EXPR, XCSH_HOSTED_BUILD_EXPR}:
-        return "ubuntu-24.04"
+    hosted_super_linter_labels = {
+        HOSTED_SOCKET_EXPR: "ubuntu-latest",
+        XCSH_HOSTED_SOCKET_EXPR: "ubuntu-latest",
+        HOSTED_BUILD_EXPR: "ubuntu-24.04",
+        XCSH_HOSTED_BUILD_EXPR: "ubuntu-24.04",
+    }
+    if value in hosted_super_linter_labels:
+        return hosted_super_linter_labels[value]
     if value == RELEASE_CHAIN_LINKED_ISSUE_ROUTE_EXPRESSION:
         if repository in RELEASE_CHAIN_REPOSITORIES:
             return "ubuntu-latest"

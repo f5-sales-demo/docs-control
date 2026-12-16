@@ -984,7 +984,9 @@ def canonical_route_label(value, repository):
     value = tuple(value) if isinstance(value, list) else value
     value = canonical_caller_label(value, repository)
     if value == XCSH_LINKED_ISSUE_ROUTE:
-        return "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
+        return (
+            "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
+        )
     if value == DOCS_SOCKETLESS_ROUTE_EXPRESSION:
         return DOCS_SOCKETLESS_ROUTE_LABELS.get(repository, "managed-socketless")
     for label, expression in TRUSTED_COMPUTE_ROUTE_EXPRESSIONS.items():
