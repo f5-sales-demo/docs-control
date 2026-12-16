@@ -104,8 +104,8 @@ XCSH_UNTRUSTED_LINT = (
     "github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || "
     "(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository))"
 )
-XCSH_HOSTED_SOCKET_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}}}"
-XCSH_HOSTED_BUILD_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}}}"
+XCSH_HOSTED_SOCKET_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}}}"  # fmt: skip
+XCSH_HOSTED_BUILD_EXPR = f"${{{{ {XCSH_UNTRUSTED_LINT} && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}}}"  # fmt: skip
 CANONICAL_SUPER_LINTER_INPUTS = {
     "socketless_runner_label": "${{ github.repository == 'f5-sales-demo/xcsh' && 'xcsh-socketless' || 'managed-socketless' }}",
     "container_build_runner_label": "${{ github.repository == 'f5-sales-demo/xcsh' && 'xcsh-container-build' || 'managed-container-build' }}",
@@ -941,9 +941,8 @@ def grant_identity(grant):
 def canonical_caller_label(value, repository):
     """Resolve the exact governed caller expression for the repository under audit."""
     if value == XCSH_LINKED_ISSUE_ROUTE:
-        return (
-            "ubuntu-latest" if repository == XCSH_REPOSITORY else "managed-socketless"
-        )
+        xcsh = repository == XCSH_REPOSITORY
+        return "ubuntu-latest" if xcsh else "managed-socketless"
     for name, expression in CANONICAL_SUPER_LINTER_INPUTS.items():
         if value != expression:
             continue
