@@ -19,9 +19,10 @@ gh pr merge --repo "$repo" "$pr" --match-head-commit "$head"
 
 Use the head SHA you reviewed if you already have it. GitHub will refuse the
 request if the head changed. Managed PRs can use native auto-merge to enter the
-queue once their PR checks pass. Resolve genuine conflicts on the feature
-branch, rerun the checks, and enqueue the new head. Clean branches can enter
-the queue without merging `main` into the feature branch.
+queue once their PR checks pass. GitHub locks the PR head while it is queued.
+To change it, remove the PR from the queue, push the update, wait for checks,
+and enqueue the new head. Resolve genuine conflicts on the feature branch.
+Clean branches can enter the queue without merging `main` into them.
 
 The required checks on the synthetic SHA are `Check linked issues`,
 `lint / Lint Code Base`, and `lint / Shell Unit Tests`. Check their runs when a
