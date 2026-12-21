@@ -5,7 +5,7 @@ node - "$root/scripts/fleet-reconciler.cjs" <<'NODE'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {ACTIVE_PR_LIMIT, ApiQueue, aggregateProtection, assertAttestableRecovery, branchName, closeMergedReconciliationIssues, contentDiff, currentProtection, desiredEntries, desiredRepositorySettings, desiredProtection, managedCommitMessage, manifestStateDigest, parseSelection, readCurrentProtection, readManagedTree, reconcileContent, reconciliationBranchPrefix, requireSha, retireCurrentContentPrs, retireSupersededContentPrs, settingsDelta, validateManifest, verifiedMainMergeQueue} = require(process.argv[2]);
+const {ACTIVE_PR_LIMIT, ApiQueue, aggregateProtection, assertAttestableRecovery, branchName, closeMergedReconciliationIssues, contentDiff, currentProtection, desiredEntries, desiredRepositorySettings, desiredProtection, managedCommitMessage, manifestStateDigest, parseSelection, readCurrentProtection, readManagedTree, reconcileContent, reconcileImmutableReleases, reconciliationBranchPrefix, requireSha, retireCurrentContentPrs, retireSupersededContentPrs, settingsDelta, validateManifest, verifiedMainMergeQueue} = require(process.argv[2]);
 (async () => {
 const sha = 'a'.repeat(40);
 const fullName = (owner, repo) => `${owner}/${repo}`;
@@ -469,6 +469,41 @@ assert.doesNotMatch(workflow, /^  group: fleet-content-reconciler$/m);
 assert.match(workflow, /^      operation:$/m);
 assert.match(workflow, /^        options: \[reconcile, retire-only\]$/m);
 assert.match(workflow, /^          RECONCILE_OPERATION: \$\{\{ inputs\.operation \|\| 'reconcile' \}\}$/m);
+const immutableCalls=[];
+let immutableEnabled=false;
+let ignoreImmutableWrite=false;
+const immutableApi={async request(route,{method='GET'}={}) {
+  assert.equal(route,'repos/f5/html-to-markdown/immutable-releases');
+  immutableCalls.push(method);
+  if (method==='PUT' && !ignoreImmutableWrite) immutableEnabled=true;
+  return {enabled:immutableEnabled,enforced_by_owner:false};
+}};
+const immutableOptions={api:immutableApi,owner:'f5',inventory:['html-to-markdown','unconfigured'],
+  config:{repo_overrides:{'html-to-markdown':{immutable_releases:true}}},selection:'html-to-markdown',mode:'dry-run'};
+assert.deepEqual(await reconcileImmutableReleases(immutableOptions),
+  [{repo:'html-to-markdown',status:'would-enable',enabled:false}]);
+assert.deepEqual(immutableCalls,['GET']);
+await assert.rejects(reconcileImmutableReleases({...immutableOptions,mode:'full'}), /one explicit/);
+await assert.rejects(reconcileImmutableReleases({...immutableOptions,selection:''}), /one explicit/);
+await assert.rejects(reconcileImmutableReleases({...immutableOptions,selection:'html-to-markdown,unconfigured'}), /one explicit/);
+await assert.rejects(reconcileImmutableReleases({...immutableOptions,selection:'unconfigured'}), /not configured/);
+assert.deepEqual(immutableCalls,['GET']);
+immutableCalls.length=0;
+ignoreImmutableWrite=true;
+await assert.rejects(reconcileImmutableReleases({...immutableOptions,mode:'pilot'}), /verification failed/);
+assert.deepEqual(immutableCalls,['GET','PUT','GET']);
+immutableCalls.length=0;
+ignoreImmutableWrite=false;
+assert.deepEqual(await reconcileImmutableReleases({...immutableOptions,mode:'pilot'}),
+  [{repo:'html-to-markdown',status:'enabled',enabled:true}]);
+assert.deepEqual(immutableCalls,['GET','PUT','GET']);
+immutableCalls.length=0;
+assert.deepEqual(await reconcileImmutableReleases({...immutableOptions,mode:'pilot'}),
+  [{repo:'html-to-markdown',status:'noop',enabled:true}]);
+assert.deepEqual(immutableCalls,['GET']);
+const settingsWorkflow=fs.readFileSync(path.join(path.dirname(process.argv[2]), '..', '.github/workflows/reconcile-fleet-settings.yml'), 'utf8');
+assert.match(settingsWorkflow, /^      enable_immutable_releases:\n        description:[^\n]+\n        required: false\n        default: false\n        type: boolean$/m);
+assert.match(settingsWorkflow, /^          RECONCILE_IMMUTABLE_RELEASES: \$\{\{ inputs\.enable_immutable_releases \}\}$/m);
 console.log('[OK] fleet reconciler contracts');
 })().catch((error) => { console.error(error); process.exit(1); });
 NODE

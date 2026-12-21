@@ -22,6 +22,11 @@ on:
         description: Optional comma-separated downstream repository names.
         required: false
         type: string
+      enable_immutable_releases:
+        description: Reconcile immutable releases only for one configured repository.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -71,5 +76,6 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.REPO_SETTINGS_TOKEN }}
           RECONCILE_MODE: ${{ inputs.mode || 'full' }}
           RECONCILE_KIND: settings
+          RECONCILE_IMMUTABLE_RELEASES: ${{ inputs.enable_immutable_releases }}
           REPOSITORIES: ${{ inputs.repositories }}
         run: node scripts/fleet-reconciler.cjs
