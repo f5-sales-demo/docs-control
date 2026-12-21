@@ -1068,6 +1068,25 @@ async function reconcileSettings(options) {
   return result;
 }
 
+async function reconcileImmutableReleases({ api, owner, inventory, config, selection, mode }) {
+  const repo = selection?.trim();
+  if (!['dry-run', 'pilot'].includes(mode) || !repo || !inventory.includes(repo))
+    fail('immutable releases require one explicit inventory repository in dry-run or pilot mode');
+  if (config.repo_overrides?.[repo]?.immutable_releases !== true)
+    fail(`immutable releases are not configured for ${repo}`);
+
+  const endpoint = `repos/${owner}/${repo}/immutable-releases`;
+  const current = await api.request(endpoint, { operationName: `read immutable releases for ${repo}` });
+  if (typeof current?.enabled !== 'boolean') fail(`unknown immutable release state for ${repo}`);
+  if (current.enabled) return [{ repo, status: 'noop', enabled: true }];
+  if (mode === 'dry-run') return [{ repo, status: 'would-enable', enabled: false }];
+
+  await api.request(endpoint, { method: 'PUT', operationName: `enable immutable releases for ${repo}` });
+  const verified = await api.request(endpoint, { operationName: `verify immutable releases for ${repo}` });
+  if (verified?.enabled !== true) fail(`immutable release verification failed for ${repo}`);
+  return [{ repo, status: 'enabled', enabled: true }];
+}
+
 async function main() {
   const mode = process.env.RECONCILE_MODE || 'full';
   const kind = process.env.RECONCILE_KIND || 'content';
@@ -1087,6 +1106,19 @@ async function main() {
   if (kind === 'settings' && operation !== 'reconcile') fail('settings reconciliation does not support retire-only');
   if (process.env.MANAGED_PATHS && (kind !== 'content' || operation !== 'reconcile'))
     fail('managed path selection supports content reconciliation only');
+  if (process.env.RECONCILE_IMMUTABLE_RELEASES === 'true') {
+    if (kind !== 'settings') fail('immutable release reconciliation requires the settings workflow');
+    const result = await reconcileImmutableReleases({
+      api,
+      owner,
+      inventory,
+      config,
+      selection: process.env.REPOSITORIES,
+      mode,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
   const result =
     kind === 'settings'
       ? await reconcileSettings({ api, owner, inventory, config, selection: process.env.REPOSITORIES, mode })
@@ -1146,6 +1178,7 @@ module.exports = {
   readCurrentProtection,
   readManagedTree,
   reconcileContent,
+  reconcileImmutableReleases,
   reconcileSettings,
   retireCurrentContentPrs,
   retireSupersededContentPrs,
