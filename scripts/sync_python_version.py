@@ -14,31 +14,40 @@ MANAGED_PIN = re.compile(
 )
 
 
-def _main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def sync(
+    baseline: Path,
+    exact_version: re.Pattern[str],
+    managed_pin: re.Pattern[str],
+    version_files: set[str],
+    runtime: str,
+) -> int:
+    """Render an approved fleet version or check the supplied paths for drift."""
+    parser = argparse.ArgumentParser(
+        description=f"Render the approved {runtime} version."
+    )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("paths", nargs="+", type=Path)
     args = parser.parse_args()
-    version = BASELINE.read_text(encoding="utf-8").strip()
-    if not EXACT_VERSION.fullmatch(version):
-        parser.error(f"{BASELINE} must contain one final CPython 3 patch version")
+    version = baseline.read_text(encoding="utf-8").strip()
+    if not exact_version.fullmatch(version):
+        parser.error(f"{baseline} must contain one final {runtime} patch version")
     errors = False
     for path in args.paths:
         before = path.read_text(encoding="utf-8")
-        if path.name == ".python-version":
+        if path.name in version_files:
             after = version + "\n"
         else:
-            after, count = MANAGED_PIN.subn(
+            after, count = managed_pin.subn(
                 lambda match: match["prefix"] + version + match["suffix"], before
             )
             if not count:
-                print(f"{path}: no fleet Python version pin", file=sys.stderr)
+                print(f"{path}: no fleet {runtime} version pin", file=sys.stderr)
                 errors = True
                 continue
         if before == after:
             continue
         if args.check:
-            print(f"{path}: expected CPython {version}", file=sys.stderr)
+            print(f"{path}: expected {runtime} {version}", file=sys.stderr)
             errors = True
         else:
             path.write_text(after, encoding="utf-8")
@@ -46,4 +55,4 @@ def _main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(_main())
+    sys.exit(sync(BASELINE, EXACT_VERSION, MANAGED_PIN, {".python-version"}, "CPython"))

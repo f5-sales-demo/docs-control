@@ -1,0 +1,47 @@
+---
+name: Verify runner Node.js baseline
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  NODE_VERSION: '26.15.1' # fleet-node-version
+  NPM_VERSION: '11.21.3'
+
+jobs:
+  standard:
+    name: Verify Node.js on the socketless profile
+    runs-on: managed-socketless
+    timeout-minutes: 10
+    steps: &checks
+      - name: Check the preinstalled runner runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="${RUNNER_ARCH,,}"
+          cache="${RUNNER_TOOL_CACHE:?Tool cache is required}/node/$NODE_VERSION"
+          test -f "$cache/$arch.complete"
+          test "$(readlink -f "$(command -v node)")" = "$(readlink -f "$cache/$arch/bin/node")"
+          test "$(node --version)" = "v$NODE_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION"
+      - name: Select Node.js from the private tool cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Verify setup-node used the private cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(command -v node)" = "$RUNNER_TOOL_CACHE/node/$NODE_VERSION/${RUNNER_ARCH,,}/bin/node"
+          test "$(node --version)" = "v$NODE_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION"
+          node -p 'JSON.stringify({version:process.version,path:process.execPath,arch:process.arch,abi:process.versions.modules})'
+
+  container-build:
+    name: Verify Node.js on the container-build profile
+    runs-on: managed-container-build
+    timeout-minutes: 10
+    steps: *checks
