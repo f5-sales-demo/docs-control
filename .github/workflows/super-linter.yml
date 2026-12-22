@@ -110,6 +110,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Select the fleet Node.js runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1' # fleet-node-version
+          package-manager-cache: false
+
       - name: Verify merge-group commit range
         if: github.event_name == 'merge_group'
         env:
@@ -1073,6 +1079,12 @@ jobs:
         with:
           ref: ${{ github.event.merge_group.head_sha || github.sha }}
           persist-credentials: false
+
+      - name: Select the fleet Node.js runtime
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1' # fleet-node-version
+          package-manager-cache: false
 
       # Consumer fixtures keep their declared Core constraints. Validate the
       # exact selected release before handing it to the immutable setup action.
