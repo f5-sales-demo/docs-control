@@ -25,7 +25,9 @@ FROM = re.compile(r"(?im)^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)")
 
 
 def _node_command(source: Tree, command: str, seen: set[str]) -> bool:
-    code = "\n".join(line for line in command.splitlines() if not line.lstrip().startswith("#"))
+    code = "\n".join(
+        line for line in command.splitlines() if not line.lstrip().startswith("#")
+    )
     if NODE_COMMAND.search(code) or re.match(r"^#![^\n]*\bnode\b", command):
         return True
     for path in SCRIPT.findall(code):
@@ -52,7 +54,9 @@ def _setup_versions(options: dict, source: Tree, env: dict, matrix: dict) -> set
         value = source.read(version_file).strip().removeprefix("v")
         if VERSION.fullmatch(value):
             return {value}
-    return {f"unresolved version file {version_file}" if version_file else "implicit setup"}
+    return {
+        f"unresolved version file {version_file}" if version_file else "implicit setup"
+    }
 
 
 def _docker_versions(step: dict, source: Tree) -> set[str]:
@@ -89,13 +93,19 @@ def _job_spec(
         action = step.get("uses", "")
         if action.startswith("actions/setup-node@"):
             step_env = {**job_env, **step.get("env", {})}
-            pins.update(_setup_versions(step.get("with", {}), context, step_env, matrix))
+            pins.update(
+                _setup_versions(step.get("with", {}), context, step_env, matrix)
+            )
             uses_node = True
         else:
             docker_pins = _docker_versions(step, action_source)
             pins.update(docker_pins)
             command = step.get("run", "")
-            uses_node = uses_node or bool(docker_pins) or _node_command(action_source, command, set())
+            uses_node = (
+                uses_node
+                or bool(docker_pins)
+                or _node_command(action_source, command, set())
+            )
     return uses_node, pins
 
 

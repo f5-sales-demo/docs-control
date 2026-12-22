@@ -22,7 +22,9 @@ def sync(
     runtime: str,
 ) -> int:
     """Render an approved fleet version or check the supplied paths for drift."""
-    parser = argparse.ArgumentParser(description=f"Render the approved {runtime} version.")
+    parser = argparse.ArgumentParser(
+        description=f"Render the approved {runtime} version."
+    )
     parser.add_argument("--check", action="store_true")
     parser.add_argument("paths", nargs="+", type=Path)
     args = parser.parse_args()

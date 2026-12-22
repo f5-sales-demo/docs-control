@@ -15,4 +15,6 @@ MANAGED_PIN = re.compile(
 )
 
 if __name__ == "__main__":
-    sys.exit(sync(BASELINE, VERSION, MANAGED_PIN, {".node-version", ".nvmrc"}, "Node.js"))
+    sys.exit(
+        sync(BASELINE, VERSION, MANAGED_PIN, {".node-version", ".nvmrc"}, "Node.js")
+    )

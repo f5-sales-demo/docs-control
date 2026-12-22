@@ -380,9 +380,13 @@ def _audit_workflow(
         else:
             target = _remote_reference(uses, org)
         if target is not None:
-            yield from _audit_workflow(target[0], context, target[1], org, seen, job_spec)
+            yield from _audit_workflow(
+                target[0], context, target[1], org, seen, job_spec
+            )
             continue
-        uses_runtime, pins = job_spec(job, source, context, workflow.get("env", {}), org)
+        uses_runtime, pins = job_spec(
+            job, source, context, workflow.get("env", {}), org
+        )
         if uses_runtime:
             yield {
                 "source": source.repository,
@@ -481,7 +485,9 @@ def _main(
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         results = list(
             pool.map(
-                lambda repo: _inventory(repo, args.organization, version, job_spec, job_key),
+                lambda repo: _inventory(
+                    repo, args.organization, version, job_spec, job_key
+                ),
                 repositories,
             )
         )
