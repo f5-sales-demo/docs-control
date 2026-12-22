@@ -95,7 +95,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: managed-socketless
     env:
-      UV_PYTHON: '3.15.3' # fleet-python-version
+      PYTHON_VERSION: '3.15.3' # fleet-python-version
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,11 +109,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           targets=(.github/workflows/ workflows/*.yml)
-          cache="${RUNNER_TOOL_CACHE:?Missing tool cache}/Python/$UV_PYTHON"
+          cache="${RUNNER_TOOL_CACHE:?Missing tool cache}/Python/$PYTHON_VERSION"
           arch="${RUNNER_ARCH,,}"
           test -f "$cache/$arch.complete"
           python="$cache/$arch/bin/python"
-          "$python" -c 'import os, platform, sys, yaml; assert platform.python_implementation() == "CPython" and platform.python_version() == os.environ["UV_PYTHON"] and sys.version_info.releaselevel == "final" and yaml.__version__ == "6.0.5"; print(platform.python_version(), sys.executable, yaml.__version__)'
+          "$python" -c 'import os, platform, sys, yaml; assert platform.python_implementation() == "CPython" and platform.python_version() == os.environ["PYTHON_VERSION"] and sys.version_info.releaselevel == "final" and yaml.__version__ == "6.0.5"; print(platform.python_version(), sys.executable, yaml.__version__)'
           ZIZMOR_EXIT=0
           uvx --from 'zizmor==1.29.0' zizmor --no-config --no-ignores --persona=auditor --format=json "${targets[@]}" > zizmor-findings.json 2>zizmor-diagnostics.log || ZIZMOR_EXIT=$?
           case "$ZIZMOR_EXIT" in
