@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "aec4c9bb35b7897592db76369ecb079ffecf7cbd",
+  "source_commit": "1d9a50ccf71a7d03d84ae787f00602b1027cad50",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -194,8 +194,8 @@
     {
       "path": ".github/workflows/workflow-security-audit.yml",
       "src": "workflows/workflow-security-audit.yml",
-      "sha": "16594f4f1efbefee97613d1e94d9af08208ec7eb",
-      "size": 4889,
+      "sha": "928d29e59e0fe5ee451e1c97255176e9e21c5913",
+      "size": 5470,
       "mode": "100644"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:3376911f70d35d98909c7b42b53f05b87d34148db8081e93d45ba09d42374ed3"
+  "state_digest": "sha256:9c436c2a48d2807b27e8203502659eb7af3d0b1a936ac5f9b078fa4fc2c68900"
 }
