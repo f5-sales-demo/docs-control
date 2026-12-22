@@ -153,6 +153,7 @@ jobs:
           git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
 
       - name: Fetch exact governance revision
+        id: governance_fetch
         env:
           EXPECTED_GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
         run: &fetch_governance |
@@ -168,7 +169,7 @@ jobs:
             if timeout 30s git -C "$gov_dir" fetch --no-tags --quiet --depth=1 "$GOVERNANCE_REMOTE" "$EXPECTED_GOVERNANCE_SHA"; then
               canonical_sha=$(git -C "$gov_dir" rev-parse --verify "FETCH_HEAD^{commit}")
               if [[ "$canonical_sha" == "$EXPECTED_GOVERNANCE_SHA" ]]; then
-                printf 'GOVERNANCE_DIR=%s\nGOVERNANCE_SHA=%s\n' "$gov_dir" "$canonical_sha" >> "$GITHUB_ENV"
+                printf 'directory=%s\n' "$gov_dir" >> "$GITHUB_OUTPUT"
                 echo "Fetched exact governance @ $canonical_sha"
                 trap - EXIT
                 exit 0
@@ -240,6 +241,8 @@ jobs:
       # block its own update (#815), and a candidate cannot replace its gate.
       - name: Check repository hygiene
         env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
@@ -291,6 +294,8 @@ jobs:
       # out of this script via skip_files simply have nothing to enforce.
       - name: Check for hardcoded locale lists
         env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
@@ -508,6 +513,8 @@ jobs:
 
       - name: Run native actionlint
         env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
           AUDITED_REPOSITORY: ${{ github.repository }}
           WORKSPACE_ROOT: ${{ github.workspace }}
         run: |
@@ -887,6 +894,7 @@ jobs:
         id: lint_receipt
         if: ${{ !cancelled() && steps.biome.outcome != '' && steps.biome.outcome != 'skipped' }}
         env:
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
           BIOME_CANDIDATES: ${{ steps.biome.outputs.candidates }}
           BIOME_CHECKED: ${{ steps.biome.outputs.checked }}
           BIOME_OUTCOME: ${{ steps.biome.outcome }}
@@ -1251,8 +1259,11 @@ jobs:
 
       - name: Remove governance scratch
         if: always()
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
         run: |
-          if [[ -n "${GOVERNANCE_DIR:-}" ]]; then
+          if [[ "$GOVERNANCE_DIR" == "$RUNNER_TEMP"/governance.???????? &&
+            -d "$GOVERNANCE_DIR" && ! -L "$GOVERNANCE_DIR" ]]; then
             rm -rf -- "$GOVERNANCE_DIR"
           fi
 
@@ -1272,6 +1283,7 @@ jobs:
           persist-credentials: false
 
       - name: Fetch exact governance revision
+        id: governance_fetch
         if: github.repository != 'f5-sales-demo/docs-control'
         env:
           EXPECTED_GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
@@ -1570,6 +1582,9 @@ jobs:
       - name: Run consumer shell unit tests
         if: github.repository != 'f5-sales-demo/docs-control'
         shell: bash
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
         run: |
           set -euo pipefail
           gov_dir=$GOVERNANCE_DIR
@@ -1593,7 +1608,10 @@ jobs:
 
       - name: Remove governance scratch
         if: always()
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
         run: |
-          if [[ -n "${GOVERNANCE_DIR:-}" ]]; then
+          if [[ "$GOVERNANCE_DIR" == "$RUNNER_TEMP"/governance.???????? &&
+            -d "$GOVERNANCE_DIR" && ! -L "$GOVERNANCE_DIR" ]]; then
             rm -rf -- "$GOVERNANCE_DIR"
           fi

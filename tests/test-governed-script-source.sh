@@ -139,16 +139,13 @@ run_step() {
   local downstream="$1" remote="$2" body="$3" expected="${4:-}"
   (
     cd "$downstream" || exit 1
-    export RUNNER_TEMP GITHUB_ENV GOVERNANCE_REMOTE="$remote" DEFAULT_BRANCH=main
+    export RUNNER_TEMP GITHUB_OUTPUT GOVERNANCE_REMOTE="$remote" DEFAULT_BRANCH=main
     RUNNER_TEMP=$(mktemp -d "$TMPDIR_BASE/runner.XXXXXXXX") || exit 1
-    GITHUB_ENV="$RUNNER_TEMP/env"
+    GITHUB_OUTPUT="$RUNNER_TEMP/output"
     export EXPECTED_GOVERNANCE_SHA="${expected:-$(git -C "$remote" rev-parse main 2>/dev/null || printf '%040d' 1)}"
     bash -c "$FETCH" 2>&1 || exit "$?"
-    set -a
-    # Reproduce the runner applying the environment file between steps.
-    # shellcheck disable=SC1090
-    source "$GITHUB_ENV"
-    set +a
+    export GOVERNANCE_DIR GOVERNANCE_SHA="$EXPECTED_GOVERNANCE_SHA"
+    GOVERNANCE_DIR=$(sed -n 's/^directory=//p' "$GITHUB_OUTPUT")
     bash -c "$body" 2>&1
   )
 }

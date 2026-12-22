@@ -1161,6 +1161,11 @@ for job in (jobs["lint"], jobs["shell-unit-tests"]):
     assert '"$GOVERNANCE_REMOTE" "$EXPECTED_GOVERNANCE_SHA"' in fetch["run"]
     assert 'Cannot fetch resolved governance' in fetch["run"]
     assert fetch["run"].endswith("exit 1\n")
+    assert fetch["id"] == "governance_fetch"
+    assert '"$GITHUB_OUTPUT"' in fetch["run"] and "GITHUB_ENV" not in fetch["run"]
+    cleanup = next(step for step in job["steps"] if step.get("name") == "Remove governance scratch")
+    assert cleanup["env"]["GOVERNANCE_DIR"] == "${{ steps.governance_fetch.outputs.directory }}"
+    assert '"$RUNNER_TEMP"/governance.????????' in cleanup["run"]
 PYGOV
 then
   pass "5f.11 governance fetch is isolated, exact and fail-closed in both jobs"
