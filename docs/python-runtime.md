@@ -6,7 +6,7 @@ Keep the supported operating systems and architectures when updating CI jobs.
 
 Render the approved version into workflow keys marked with
 `# fleet-python-version` and into repository `.python-version` files with
-`scripts/sync-python-version.py PATH`. Use `--check` to verify the same paths
+`scripts/sync_python_version.py PATH`. Use `--check` to verify the same paths
 without changing files. For each runner image, update the interpreter URL and
 checksum lock with the version, publish the image, and verify its immutable
 digest on the standard and container-build canaries before changing self-hosted
@@ -21,7 +21,7 @@ Run the static audit with read access to every organization repository.
 
 ~~~sh
 uv run --no-project --no-python-downloads --python "$(cat .github/config/python-version)" \
-  --with PyYAML==6.0.5 python scripts/audit-python-workflows.py
+  --with PyYAML==6.0.5 python scripts/audit_python_workflows.py
 ~~~
 
 The audit reads default branches by commit SHA, follows statically referenced

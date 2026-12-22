@@ -183,61 +183,82 @@ def _values(value: object, env: dict, matrix: dict) -> list[str]:
     return str(resolved).splitlines()
 
 
+def _remote_reference(uses: str, organization: str) -> tuple[Tree, str] | None:
+    remote, separator, revision = uses.partition("@")
+    parts = remote.split("/", 2)
+    if (
+        not separator
+        or len(parts) < REPO_PARTS
+        or parts[0].lower() != organization.lower()
+    ):
+        return None
+    repository = "/".join(parts[:REPO_PARTS])
+    path = parts[2] if len(parts) == ACTION_PARTS else ""
+    return _tree(repository, revision), path
+
+
+def _action_target(
+    uses: str, context: Tree, organization: str, workspace_paths: set[str]
+) -> tuple[Tree, str] | None:
+    if not uses.startswith("./"):
+        return _remote_reference(uses, organization)
+    path = uses.removeprefix("./")
+    matches = [prefix for prefix in workspace_paths if path.startswith(prefix)]
+    if matches:
+        path = path.removeprefix(max(matches, key=len))
+    return context, path
+
+
+def _checkout_path(step: dict, repository: str) -> str:
+    if not step.get("uses", "").startswith("actions/checkout@"):
+        return ""
+    options = step.get("with", {})
+    if options.get("repository", repository) != repository:
+        return ""
+    if options.get("ref", "") not in {"", "${{ github.sha }}"}:
+        return ""
+    path = options.get("path", "").strip("/")
+    return path + "/" if path else ""
+
+
+def _action_document(source: Tree, path: str) -> tuple[str, dict]:
+    for name in ("action.yml", "action.yaml"):
+        target = str(PurePosixPath(path) / name)
+        if source.contains(target):
+            return target, yaml.safe_load(source.read(target))
+    msg = f"{source.repository}@{source.revision}: missing action {path}"
+    raise AuditError(msg)
+
+
 def _action_steps(
-    source: Tree, context: Tree, steps: list, org: str, seen: set
+    source: Tree, context: Tree, steps: list, organization: str, seen: set
 ) -> Iterator[tuple[Tree, dict]]:
-    workspace_paths: dict[str, Tree] = {}
+    workspace_paths: set[str] = set()
     for step in steps:
         yield source, step
-        uses = step.get("uses", "")
-        if uses.startswith("actions/checkout@"):
-            inputs = step.get("with", {})
-            prefix = inputs.get("path", "").strip("/")
-            repo = inputs.get("repository", context.repository)
-            revision = inputs.get("ref", "")
-            if (
-                prefix
-                and repo == context.repository
-                and revision in {"", "${{ github.sha }}"}
-            ):
-                workspace_paths[prefix + "/"] = context
-        if uses.startswith("./"):
-            target_tree = context
-            path = uses.removeprefix("./")
-            prefixes = [prefix for prefix in workspace_paths if path.startswith(prefix)]
-            if prefixes:
-                prefix = max(prefixes, key=len)
-                target_tree = workspace_paths[prefix]
-                path = path.removeprefix(prefix)
-        else:
-            remote, sep, ref = uses.partition("@")
-            parts = remote.split("/", 2)
-            if not sep or len(parts) < REPO_PARTS or parts[0].lower() != org.lower():
-                continue
-            repo = "/".join(parts[:2])
-            target_tree = _tree(repo, ref)
-            path = parts[2] if len(parts) == ACTION_PARTS else ""
-        for name in ("action.yml", "action.yaml"):
-            target = str(PurePosixPath(path) / name)
-            if target_tree.contains(target):
-                break
-        else:
-            msg = f"{target_tree.repository}@{target_tree.revision}: missing action {path}"
-            raise AuditError(msg)
-        key = (target_tree.repository, target_tree.revision, target)
+        checkout = _checkout_path(step, context.repository)
+        if checkout:
+            workspace_paths.add(checkout)
+        target = _action_target(
+            step.get("uses", ""), context, organization, workspace_paths
+        )
+        if target is None:
+            continue
+        action_source, path = target
+        path, action = _action_document(action_source, path)
+        key = (action_source.repository, action_source.revision, path)
         if key in seen:
             msg = f"Recursive composite action: {key}"
             raise AuditError(msg)
-        action = yaml.safe_load(target_tree.read(target))
         runs = action.get("runs", {})
         if runs.get("using") == "composite":
             seen.add(key)
             yield from _action_steps(
-                target_tree, context, runs.get("steps", []), org, seen
+                action_source, context, runs.get("steps", []), organization, seen
             )
             seen.remove(key)
         elif runs.get("using") == "docker":
-            yield target_tree, {"uses": "docker://" + runs.get("image", "")}
+            yield action_source, {"uses": "docker://" + runs.get("image", "")}
 
 
 def _docker_spec(image: str, source: Tree) -> tuple[bool, list[str]]:
@@ -256,8 +277,87 @@ def _docker_spec(image: str, source: Tree) -> tuple[bool, list[str]]:
     return False, []
 
 
+def _setup_spec(
+    action: str, options: dict, context: Tree, env: dict, matrix: dict
+) -> tuple[bool, list[str]]:
+    selected = options.get("python-version")
+    if selected:
+        return True, _values(selected, env, matrix)
+    version_file = options.get("python-version-file")
+    if version_file:
+        if context.contains(version_file):
+            return True, context.read(version_file).splitlines()
+        return True, [f"unresolved file {version_file}"]
+    if action.startswith("actions/setup-python@"):
+        return True, ["implicit"]
+    return False, []
+
+
+def _command_pins(command: str, env: dict, matrix: dict) -> list[str]:
+    pins = re.findall(
+        r"\buv\s+(?:run|venv|sync|python install)\b[^\n]*?--python[= ]+['\"]?([0-9.]+)",
+        command,
+    )
+    if "UV_PYTHON" in env and re.search(r"\buvx?\s", command):
+        pins.extend(_values(env["UV_PYTHON"], env, matrix))
+    if (
+        "RUNNER_TOOL_CACHE" in command
+        and "/Python/$PYTHON_VERSION" in command
+        and "PYTHON_VERSION" in env
+    ):
+        pins.extend(_values(env["PYTHON_VERSION"], env, matrix))
+    return pins
+
+
+def _step_spec(
+    source: Tree, context: Tree, step: dict, env: dict, matrix: dict
+) -> tuple[bool, list[str]]:
+    action = step.get("uses", "")
+    options = step.get("with", {})
+    step_env = {**env, **step.get("env", {})}
+    if ACTION_PIN.match(action):
+        return _setup_spec(action, options, context, step_env, matrix)
+    if action.startswith("docker/build-push-action@"):
+        return _docker_spec(
+            options.get("file", "Dockerfile").removeprefix("./"), context
+        )
+    if action.startswith("docker://"):
+        return _docker_spec(action.removeprefix("docker://"), source)
+    command = step.get("run", "")
+    if command and (
+        step.get("shell", "").startswith("python")
+        or source.python_run(command)
+        or (context is not source and context.python_run(command))
+    ):
+        return True, _command_pins(command, step_env, matrix)
+    return False, []
+
+
+def _job_spec(
+    job: dict, source: Tree, context: Tree, env: dict, org: str
+) -> tuple[bool, set[str]]:
+    effective_env = {**env, **job.get("env", {})}
+    matrix = job.get("strategy", {}).get("matrix", {})
+    if not isinstance(matrix, dict):
+        matrix = {}
+    image = job.get("container", "")
+    if isinstance(image, dict):
+        image = image.get("image", "")
+    python, image_pins = _docker_spec(image, source)
+    pins = set(image_pins)
+    for action_source, step in _action_steps(
+        source, context, job.get("steps", []), org, set()
+    ):
+        is_python, step_pins = _step_spec(
+            action_source, context, step, effective_env, matrix
+        )
+        python = python or is_python
+        pins.update(step_pins)
+    return python, pins
+
+
 def _audit_workflow(
-    source: Tree, context: Tree, path: str, org: str, version: str, seen: set
+    source: Tree, context: Tree, path: str, org: str, seen: set
 ) -> Iterator[dict]:
     key = (source.repository, source.revision, path)
     if key in seen:
@@ -267,83 +367,22 @@ def _audit_workflow(
     workflow = yaml.safe_load(source.read(path))
     for job_id, job in workflow.get("jobs", {}).items():
         uses = job.get("uses", "")
+        target: tuple[Tree, str] | None
         if uses.startswith("./"):
-            yield from _audit_workflow(
-                source, context, uses.removeprefix("./"), org, version, seen
-            )
+            target = source, uses.removeprefix("./")
+        else:
+            target = _remote_reference(uses, org)
+        if target is not None:
+            yield from _audit_workflow(target[0], context, target[1], org, seen)
             continue
-        if uses.lower().startswith(org.lower() + "/") and "@" in uses:
-            remote, _, ref = uses.partition("@")
-            owner, repo, target = remote.split("/", 2)
-            yield from _audit_workflow(
-                _tree(f"{owner}/{repo}", ref), context, target, org, version, seen
-            )
-            continue
-        env = {**workflow.get("env", {}), **job.get("env", {})}
-        matrix = job.get("strategy", {}).get("matrix", {})
-        if not isinstance(matrix, dict):
-            matrix = {}
-        pins = []
-        python = False
-        container = job.get("container", "")
-        image = container.get("image", "") if isinstance(container, dict) else container
-        if image:
-            python, pins = _docker_spec(image, source)
-        for action_source, step in _action_steps(
-            source, context, job.get("steps", []), org, set()
-        ):
-            action = step.get("uses", "")
-            inputs = step.get("with", {})
-            command = step.get("run", "")
-            step_env = {**env, **step.get("env", {})}
-            if ACTION_PIN.match(action):
-                selected = inputs.get("python-version")
-                version_file = inputs.get("python-version-file")
-                if selected:
-                    python = True
-                    pins.extend(_values(selected, step_env, matrix))
-                elif version_file:
-                    python = True
-                    if context.contains(version_file):
-                        pins.extend(context.read(version_file).splitlines())
-                    else:
-                        pins.append(f"unresolved file {version_file}")
-                elif action.startswith("actions/setup-python@"):
-                    python = True
-                    pins.append("implicit")
-            if action.startswith("docker/build-push-action@"):
-                dockerfile = inputs.get("file", "Dockerfile").removeprefix("./")
-                is_python, docker_pins = _docker_spec(dockerfile, context)
-                python = python or is_python
-                pins.extend(docker_pins)
-            if action.startswith("docker://"):
-                is_python, docker_pins = _docker_spec(
-                    action.removeprefix("docker://"), action_source
-                )
-                python = python or is_python
-                pins.extend(docker_pins)
-            if command and (
-                step.get("shell", "").startswith("python")
-                or action_source.python_run(command)
-                or (context is not action_source and context.python_run(command))
-            ):
-                python = True
-                if "UV_PYTHON" in step_env and re.search(r"\buvx?\s", command):
-                    pins.extend(_values(step_env["UV_PYTHON"], step_env, matrix))
-                pins.extend(
-                    re.findall(
-                        r"\buv\s+(?:run|venv|sync|python install)\b[^\n]*?--python[= ]+['\"]?([0-9.]+)",
-                        command,
-                    )
-                )
+        python, pins = _job_spec(job, source, context, workflow.get("env", {}), org)
         if python:
             yield {
                 "source": source.repository,
                 "revision": source.revision,
                 "path": path,
                 "job": job_id,
-                "pins": sorted(set(pins)),
-                "status": "exact-pin" if set(pins) == {version} else "review",
+                "pins": sorted(pins),
             }
     seen.remove(key)
 
@@ -366,11 +405,11 @@ def _inventory(repo: dict, org: str, version: str) -> dict:
         sha = ref["object"]["sha"]
         source = _tree(name, sha)
         workflows = sorted(path for path in source.paths if WORKFLOW.fullmatch(path))
-        hits = []
+        hits: list[dict] = []
         errors = []
         for path in workflows:
             try:
-                hits.extend(_audit_workflow(source, source, path, org, version, set()))
+                hits.extend(_audit_workflow(source, source, path, org, set()))
             except (
                 RuntimeError,
                 KeyError,
@@ -380,6 +419,8 @@ def _inventory(repo: dict, org: str, version: str) -> dict:
                 yaml.YAMLError,
             ) as error:
                 errors.append(f"{path}: {error}")
+        for hit in hits:
+            hit["status"] = "exact-pin" if hit["pins"] == [version] else "review"
         return {
             "repository": name,
             "status": "audited",
