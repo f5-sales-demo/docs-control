@@ -508,7 +508,8 @@ class ProvisionRunnerTests(unittest.TestCase):  # pylint: disable=too-many-publi
             encoding="utf-8"
         )
         self.assertIn("verify-runner-tools standard", pilot)
-        self.assertEqual(1, pilot.count('test "$(zig version)" = "0.15.2"'))
+        self.assertEqual(1, pilot.count("verify-runner-tools container-build"))
+        self.assertEqual(2, pilot.count("Verify CPython, virtual environment, and uv"))
 
     def test_production_inventory_is_fully_arc_managed(self):
         policy = MODULE.active_policy()
