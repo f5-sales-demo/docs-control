@@ -18,7 +18,7 @@ from urllib.parse import quote
 import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
 REPO_PARTS = 2
 ACTION_PARTS = 3
@@ -198,8 +198,10 @@ def _remote_reference(uses: str, organization: str) -> tuple[Tree, str] | None:
 
 
 def _action_target(
-    uses: str, context: Tree, organization: str, workspace_paths: set[str]
+    uses: str, source: Tree, context: Tree, organization: str, workspace_paths: set[str]
 ) -> tuple[Tree, str] | None:
+    if uses.startswith("$/"):
+        return source, uses.removeprefix("$/")
     if not uses.startswith("./"):
         return _remote_reference(uses, organization)
     path = uses.removeprefix("./")
@@ -240,7 +242,7 @@ def _action_steps(
         if checkout:
             workspace_paths.add(checkout)
         target = _action_target(
-            step.get("uses", ""), context, organization, workspace_paths
+            step.get("uses", ""), source, context, organization, workspace_paths
         )
         if target is None:
             continue
@@ -357,7 +359,12 @@ def _job_spec(
 
 
 def _audit_workflow(
-    source: Tree, context: Tree, path: str, org: str, seen: set
+    source: Tree,
+    context: Tree,
+    path: str,
+    org: str,
+    seen: set,
+    job_spec: Callable[..., tuple[bool, set[str]]] = _job_spec,
 ) -> Iterator[dict]:
     key = (source.repository, source.revision, path)
     if key in seen:
@@ -368,15 +375,15 @@ def _audit_workflow(
     for job_id, job in workflow.get("jobs", {}).items():
         uses = job.get("uses", "")
         target: tuple[Tree, str] | None
-        if uses.startswith("./"):
-            target = source, uses.removeprefix("./")
+        if uses.startswith(("./", "$/")):
+            target = source, uses[2:]
         else:
             target = _remote_reference(uses, org)
         if target is not None:
-            yield from _audit_workflow(target[0], context, target[1], org, seen)
+            yield from _audit_workflow(target[0], context, target[1], org, seen, job_spec)
             continue
-        python, pins = _job_spec(job, source, context, workflow.get("env", {}), org)
-        if python:
+        uses_runtime, pins = job_spec(job, source, context, workflow.get("env", {}), org)
+        if uses_runtime:
             yield {
                 "source": source.repository,
                 "revision": source.revision,
@@ -387,7 +394,13 @@ def _audit_workflow(
     seen.remove(key)
 
 
-def _inventory(repo: dict, org: str, version: str) -> dict:
+def _inventory(
+    repo: dict,
+    org: str,
+    version: str,
+    job_spec: Callable[..., tuple[bool, set[str]]] = _job_spec,
+    job_key: str = "python_jobs",
+) -> dict:
     name = repo["full_name"]
     branch = repo["default_branch"]
     if repo["archived"] or repo["disabled"]:
@@ -409,7 +422,7 @@ def _inventory(repo: dict, org: str, version: str) -> dict:
         errors = []
         for path in workflows:
             try:
-                hits.extend(_audit_workflow(source, source, path, org, set()))
+                hits.extend(_audit_workflow(source, source, path, org, set(), job_spec))
             except (
                 RuntimeError,
                 KeyError,
@@ -426,23 +439,31 @@ def _inventory(repo: dict, org: str, version: str) -> dict:
             "status": "audited",
             "commit": sha,
             "workflows": len(workflows),
-            "python_jobs": hits,
+            job_key: hits,
             "errors": errors,
         }
     except (RuntimeError, subprocess.TimeoutExpired, KeyError, ValueError) as error:
         return {"repository": name, "status": "error", "error": str(error)}
 
 
-def _main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def _main(
+    baseline: Path = BASELINE,
+    version_pattern: re.Pattern[str] = VERSION,
+    job_spec: Callable[..., tuple[bool, set[str]]] = _job_spec,
+    job_key: str = "python_jobs",
+    runtime: str = "CPython",
+) -> int:
+    parser = argparse.ArgumentParser(
+        description=f"Inventory {runtime} on the organization's current default branches."
+    )
     parser.add_argument("--organization", default="f5-sales-demo")
     parser.add_argument("--repository", action="append", default=[])
     args = parser.parse_args()
-    version = BASELINE.read_text(encoding="utf-8").strip()
-    if not VERSION.fullmatch(version) or not re.fullmatch(
+    version = baseline.read_text(encoding="utf-8").strip()
+    if not version_pattern.fullmatch(version) or not re.fullmatch(
         r"[a-zA-Z0-9-]+", args.organization
     ):
-        parser.error("A valid organization and exact CPython baseline are required")
+        parser.error(f"A valid organization and exact {runtime} baseline are required")
     repositories = sorted(
         [
             repo
@@ -460,7 +481,8 @@ def _main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         results = list(
             pool.map(
-                lambda repo: _inventory(repo, args.organization, version), repositories
+                lambda repo: _inventory(repo, args.organization, version, job_spec, job_key),
+                repositories,
             )
         )
     print(json.dumps({"baseline": version, "repositories": results}, indent=2))
@@ -468,7 +490,7 @@ def _main() -> int:
         any(
             result["status"] in {"error", "disabled"}
             or result.get("errors")
-            or any(job["status"] == "review" for job in result.get("python_jobs", []))
+            or any(job["status"] == "review" for job in result.get(job_key, []))
             for result in results
         )
     )
