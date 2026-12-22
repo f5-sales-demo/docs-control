@@ -40,7 +40,7 @@ extract_step() {
   local name="$1"
   awk -v want="$name" '
     $0 ~ ("^[[:space:]]*- name: " want "[[:space:]]*$") { found = 1; next }
-    found && /^[[:space:]]*run: \|/ { inrun = 1; next }
+    found && /^[[:space:]]*run: (&[[:alnum:]_]+ )?\|/ { inrun = 1; next }
     inrun && /^[[:space:]]*- name: / { exit }
     inrun { print }
   ' "$WORKFLOW" | sed -e 's/^[[:space:]]\{10\}//' -e '/^[[:space:]]*$/d'
@@ -136,13 +136,24 @@ TS
 
 # Run the extracted step inside a downstream repo with a given canonical remote.
 run_step() {
-  local downstream="$1" remote="$2" body="$3"
+  local downstream="$1" remote="$2" body="$3" expected="${4:-}"
   (
     cd "$downstream" || exit 1
-    DEFAULT_BRANCH=main GOVERNANCE_REMOTE="$remote" bash -c "$body" 2>&1
+    export RUNNER_TEMP GITHUB_ENV GOVERNANCE_REMOTE="$remote" DEFAULT_BRANCH=main
+    RUNNER_TEMP=$(mktemp -d "$TMPDIR_BASE/runner.XXXXXXXX") || exit 1
+    GITHUB_ENV="$RUNNER_TEMP/env"
+    export EXPECTED_GOVERNANCE_SHA="${expected:-$(git -C "$remote" rev-parse main 2>/dev/null || printf '%040d' 1)}"
+    bash -c "$FETCH" 2>&1 || exit "$?"
+    set -a
+    # Reproduce the runner applying the environment file between steps.
+    # shellcheck disable=SC1090
+    source "$GITHUB_ENV"
+    set +a
+    bash -c "$body" 2>&1
   )
 }
 
+FETCH=$(extract_step "Fetch exact governance revision")
 STEP=$(extract_step "Check for hardcoded locale lists")
 
 echo ""
@@ -217,7 +228,7 @@ exit 0
   make_downstream "$d4" "$GUARDLESS_SCRIPT" "$GUARDLESS_SCRIPT"
   rc=0
   out=$(run_step "$d4" "${TMPDIR_BASE}/does-not-exist" "$STEP") || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "cannot reach canonical governance"; then
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "Cannot fetch resolved governance"; then
     pass "unreachable canonical fails closed"
   else
     fail "unreachable canonical fails closed" \
@@ -286,6 +297,37 @@ exit 0
     fail "workspace FETCH_HEAD is not clobbered by the canonical fetch" \
       "FETCH_HEAD now points at the canonical commit — the fetch landed in the workspace"
   fi
+fi
+
+# Advance main after the trust job's resolution. A fetch of main would fail
+# against this downstream fixture. An exact fetch must still run the old guard.
+resolved=$(git -C "$CANON" rev-parse main)
+printf '%s' "$GUARDLESS_SCRIPT" >"$CANON/scripts/locale-lint.sh"
+git_quiet -C "$CANON" commit -am moved-main
+if out=$(run_step "$d1" "$CANON" "$STEP" "$resolved") &&
+  [[ "$out" == *"Fetched exact governance @ $resolved"* ]]; then
+  pass "advancing main cannot change the already resolved policy"
+else
+  fail "advancing main cannot change the already resolved policy" "$out"
+fi
+
+# Simulate an incorrect server result by fetching main in place of the SHA.
+mkdir "$TMPDIR_BASE/bin"
+cat >"$TMPDIR_BASE/bin/git" <<'GIT'
+#!/usr/bin/env bash
+args=("$@")
+if [[ "${args[2]:-}" == fetch ]]; then
+  args[${#args[@]}-1]=main
+fi
+exec "$REAL_GIT" "${args[@]}"
+GIT
+chmod +x "$TMPDIR_BASE/bin/git"
+if out=$(REAL_GIT="$(command -v git)" PATH="$TMPDIR_BASE/bin:$PATH" run_step "$d1" "$CANON" "$STEP" "$resolved"); then
+  fail "a mismatched fetch fails closed" "$out"
+elif [[ "$out" == *"Fetched governance SHA does not match"* ]]; then
+  pass "a mismatched fetch fails closed"
+else
+  fail "a mismatched fetch fails closed" "$out"
 fi
 
 # The sibling hygiene step shares the pattern and must get the same treatment, or the

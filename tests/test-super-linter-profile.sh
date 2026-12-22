@@ -5,6 +5,7 @@ repo_root=$(cd "$(dirname "$0")/.." && pwd)
 workflow="$repo_root/.github/workflows/super-linter.yml"
 
 python3 - "$workflow" <<'PYTEST'
+import json
 import os
 import subprocess
 import sys
@@ -52,7 +53,6 @@ assert start["if"] == "runner.environment == 'self-hosted'"
 assert start.get("continue-on-error") is True
 assert start["env"] == {
     "SUPER_LINTER_ACTION_COMMIT": "4ce20838b8ab83717e78138c5b3a1407148e0918",
-    "SUPER_LINTER_IMAGE": "ghcr.io/super-linter/super-linter:v8.7.0",
     "SUPER_LINTER_DIGEST": "sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996",
     "SUPER_LINTER_MANIFEST_DIGEST": "sha256:a38987de6efa8b7286ef98233eb8454cd1370ab58eeab8190ddd74fe0c7ca849",
 }
@@ -73,7 +73,56 @@ for fragment in (
 lint = by_name["Run Super-Linter"]
 assert lint["id"] == "super_linter"
 assert lint.get("continue-on-error") is True
-assert lint["uses"] == "super-linter/super-linter@4ce20838b8ab83717e78138c5b3a1407148e0918"
+image = workflow["jobs"]["lint"]["env"]["SUPER_LINTER_IMAGE"]
+assert lint["uses"] == f"docker://{image}"
+assert by_name["Remove private Super-Linter records"]["uses"] == lint["uses"]
+assert image == f'ghcr.io/super-linter/super-linter@{start["env"]["SUPER_LINTER_DIGEST"]}'
+assert '--image "$SUPER_LINTER_IMAGE"' in start["run"]
+receipt = by_name["Publish sanitized lint coverage"]["run"]
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    records = root / ".super-linter-records.ABCD1234" / "super-linter"
+    records.mkdir(parents=True)
+    env = os.environ | {
+        "RECORDS_DIR": records.parent.name,
+        "BIOME_CANDIDATES": "9",
+        "BIOME_CHECKED": "8",
+        "BIOME_OUTCOME": "success",
+        "SUPER_LINTER_IMAGE": image,
+        "SUPER_LINTER_OUTCOME": "success",
+        "LINT_BASE": "a" * 40,
+        "GITHUB_SHA": "b" * 40,
+        "GOVERNANCE_SHA": "c" * 40,
+        "RUNNER_TEMP": directory,
+        "GITHUB_OUTPUT": str(root / "output"),
+        "GITHUB_STEP_SUMMARY": str(root / "summary"),
+    }
+    (records / "super-linter-results.json").touch()
+    status = records / "super-linter-parallel-command-exit-code-YAML"
+    worker = records / "super-linter-worker-results-YAML.json"
+    for result, count, warnings in [(None, None, None), (0, 1, 1), (1, 1, 1)]:
+        if result is not None:
+            status.write_text(str(result), encoding="utf-8")
+            worker.write_text(
+                '{"V":["private-path"],"Stdout":"[warning] private-detail","Stderr":""}\n',
+                encoding="utf-8",
+            )
+            env["SUPER_LINTER_OUTCOME"] = "success" if result == 0 else "failure"
+        subprocess.run(["bash", "-c", receipt], cwd=root, env=env, check=True)
+        path = Path((root / "output").read_text().splitlines()[-1].removeprefix("path="))
+        body = path.read_text(encoding="utf-8")
+        assert "private-" not in body and "private-" not in (root / "summary").read_text()
+        report = json.loads(body)
+        assert report["biome"] == {"outcome": "success", "candidates": 9, "checked": 8}
+        validators = report["super_linter"]["validators"]
+        if result is None:
+            assert validators == []
+        else:
+            assert validators == [{
+                "validator": "YAML", "outcome": env["SUPER_LINTER_OUTCOME"],
+                "input_entries": count, "recognizable_warning_lines": warnings,
+            }]
+
 assert "IGNORE_GITIGNORED_FILES" not in lint.get("env", {})
 
 finalize = by_name["Finalize Super-Linter profile"]
@@ -164,8 +213,9 @@ assert subprocess.run(
 assert lint["env"]["SUPPRESS_OUTPUT_ON_SUCCESS"] is True
 assert lint["env"]["MULTI_STATUS"] is False
 assert lint["env"]["ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT"] is False
-assert lint["env"]["ENABLE_GITHUB_ACTIONS_STEP_SUMMARY"] is True
-assert lint["env"]["SAVE_SUPER_LINTER_SUMMARY"] is True
+assert lint["env"]["ENABLE_GITHUB_ACTIONS_STEP_SUMMARY"] is False
+assert lint["env"]["SAVE_SUPER_LINTER_SUMMARY"] is False
+assert lint["env"]["SAVE_SUPER_LINTER_OUTPUT"] is True
 assert "GITHUB_TOKEN" not in lint["env"]
 assert "github.event.merge_group.base_sha" in lint["env"]["DEFAULT_BRANCH"]
 assert "stoplightio/spectral-action" not in text

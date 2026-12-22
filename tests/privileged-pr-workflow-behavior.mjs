@@ -26,11 +26,19 @@ const linkedIssueScript = new AsyncFunction(
   'core',
   extractScript(path.join(root, 'workflows/require-linked-issue.yml'), "Check this pull request's linked issues"),
 );
-const xcshLinkedIssueScript = new AsyncFunction(
-  'github',
+const runXcshLinkedIssue = new AsyncFunction(
+  'getOctokit',
   'context',
   'core',
   extractScript(path.join(root, 'workflows/super-linter.yml'), 'Verify linked issue or authenticated automation'),
+);
+const xcshLinkedIssueScript = (github, context, core) => runXcshLinkedIssue(
+  (_token, options) => {
+    assert.deepEqual(options, { request: { retries: null }, retry: { retries: 2 } });
+    return github;
+  },
+  context,
+  core,
 );
 const localLinkedIssueScript = new AsyncFunction(
   'github',

@@ -35,6 +35,9 @@ on:
         default: 'ubuntu-24.04'
 permissions: {}
 
+env:
+  GOVERNANCE_REMOTE: https://github.com/f5-sales-demo/docs-control.git
+
 concurrency:
   # A called workflow inherits github.workflow from its caller. Keep this
   # group distinct from caller-level groups or cancel-in-progress can cancel
@@ -47,6 +50,8 @@ jobs:
     name: Trust Docker-capable job
     runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}
     permissions: {}
+    outputs:
+      governance_sha: ${{ steps.governance.outputs.sha }}
     steps:
       - name: Reject untrusted or unsupported events
         env:
@@ -88,6 +93,28 @@ jobs:
               ;;
           esac
 
+      - name: Resolve protected governance revision
+        id: governance
+        # Send a missing SHA to the required jobs so they report failure if
+        # resolution fails. A failed dependency would skip both required jobs.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for delay in 1 2 0; do
+            if result=$(timeout 30s git ls-remote --exit-code "$GOVERNANCE_REMOTE" refs/heads/main); then
+              read -r sha ref <<< "$result"
+              if [[ "$sha" =~ ^[0-9a-f]{40}$ && "$ref" == refs/heads/main ]]; then
+                echo "Resolved protected governance @ $sha"
+                echo "sha=$sha" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              break
+            fi
+            sleep "$delay"
+          done
+          echo "::error::Cannot resolve protected docs-control/main."
+          exit 1
+
   lint:
     name: Lint Code Base
     needs: trust-gate
@@ -100,6 +127,10 @@ jobs:
     runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-24.04' || inputs.container_build_runner_label || 'ubuntu-24.04' }}
     env:
       QUALIFIED_BIOME_VERSION: "2.6.9"
+      QUALIFIED_UV_VERSION: "0.14.0"
+      ZIZMOR_PACKAGE: zizmor==1.29.0
+      PYYAML_PACKAGE: PyYAML==6.0.5
+      SUPER_LINTER_IMAGE: ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996
     permissions:
       contents: read
     steps:
@@ -120,6 +151,35 @@ jobs:
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(git rev-parse HEAD)" == "$HEAD_SHA" && "$GITHUB_SHA" == "$HEAD_SHA" ]]
           git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Fetch exact governance revision
+        env:
+          EXPECTED_GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
+        run: &fetch_governance |
+          set -euo pipefail
+          if [[ ! "$EXPECTED_GOVERNANCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The trust job did not resolve a protected governance SHA."
+            exit 1
+          fi
+          gov_dir=$(mktemp -d "$RUNNER_TEMP/governance.XXXXXXXX")
+          trap 'rm -rf -- "$gov_dir"' EXIT
+          git init --quiet "$gov_dir"
+          for delay in 1 2 0; do
+            if timeout 30s git -C "$gov_dir" fetch --no-tags --quiet --depth=1 "$GOVERNANCE_REMOTE" "$EXPECTED_GOVERNANCE_SHA"; then
+              canonical_sha=$(git -C "$gov_dir" rev-parse --verify "FETCH_HEAD^{commit}")
+              if [[ "$canonical_sha" == "$EXPECTED_GOVERNANCE_SHA" ]]; then
+                printf 'GOVERNANCE_DIR=%s\nGOVERNANCE_SHA=%s\n' "$gov_dir" "$canonical_sha" >> "$GITHUB_ENV"
+                echo "Fetched exact governance @ $canonical_sha"
+                trap - EXIT
+                exit 0
+              fi
+              echo "::error::Fetched governance SHA does not match $EXPECTED_GOVERNANCE_SHA."
+              exit 1
+            fi
+            sleep "$delay"
+          done
+          echo "::error::Cannot fetch resolved governance @ $EXPECTED_GOVERNANCE_SHA."
+          exit 1
 
       # This scanner is managed and synced verbatim. Enforce its portability
       # where it is authored; checking a downstream caller's stale copy blocks
@@ -173,20 +233,11 @@ jobs:
           args: format --check --config=line-length=120
           src: scripts/check_pii.py
 
-      # Deterministic portability guard, run natively on the runner (Super-Linter
-      # cannot see git object modes from inside its container). Cheap and first, so
-      # a committed absolute symlink or hardcoded home directory fails fast.
-      #
-      # Runs the CANONICAL copy of the script (docs-control main) against the HEAD
-      # working tree. A PR must not be able to modify or delete its own check.
-      # The script only reads git metadata and tracked file contents, so trusted
-      # logic over untrusted data is safe.
-      #
-      # Canonical rather than this repo's default branch: the default branch is a sync
-      # target and can lag docs-control, in which case the pull request carrying the
-      # fix is blocked by the stale copy it would replace (issue #815). Whether the
-      # script applies here is still decided by the default branch carrying it, so the
-      # skip_files opt-out is unchanged; absent there, nothing to enforce.
+      # The default hygiene gate checks for escaping symlinks. Path scanning is
+      # opt-in through scripts/check-repo-hygiene.sh --include-paths.
+      # Applicability comes from the caller's default branch or exact queue base.
+      # Execute the resolved canonical bytes so a stale downstream copy cannot
+      # block its own update (#815), and a candidate cannot replace its gate.
       - name: Check repository hygiene
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -205,23 +256,8 @@ jobs:
             echo "The default branch does not carry ${script} yet; nothing to enforce."
             exit 0
           fi
-          # Execute the CANONICAL bytes, not this repo's copy. A downstream default
-          # branch is a sync target and can lag docs-control, and a pull request that
-          # would deliver the fix could never pass the stale gate it replaces — that is
-          # what stranded i18n-core (issue #815). Still never the head's copy.
-          remote="${GOVERNANCE_REMOTE:-https://github.com/f5-sales-demo/docs-control}"
-          # Fetch into a throwaway repository, never this workspace. A --depth=1 fetch
-          # into the checkout writes .git/shallow, which breaks Super-Linter's
-          # GIT_MERGE_BASE calculation and fails the whole job; and it would clobber
-          # FETCH_HEAD for anything else in the workspace.
-          gov_dir=$(mktemp -d)
-          trap 'rm -rf "$gov_dir"' EXIT
-          git init --quiet "$gov_dir"
-          if ! git -C "$gov_dir" fetch --no-tags --quiet --depth=1 "$remote" main 2>/dev/null; then
-            echo "::error::cannot reach canonical governance at ${remote} -- refusing to run a stale gate"
-            exit 1
-          fi
-          canonical_sha=$(git -C "$gov_dir" rev-parse FETCH_HEAD)
+          gov_dir=$GOVERNANCE_DIR
+          canonical_sha=$GOVERNANCE_SHA
           if ! git -C "$gov_dir" cat-file -e "${canonical_sha}:${script}" 2>/dev/null; then
             # Absent from canonical. Distinguish a deliberate retirement from an
             # accident by asking canonical's own manifest, not this repo's copy of the
@@ -271,23 +307,8 @@ jobs:
             echo "The default branch does not carry ${script}; nothing to enforce."
             exit 0
           fi
-          # Execute the CANONICAL bytes, not this repo's copy. A downstream default
-          # branch is a sync target and can lag docs-control, and a pull request that
-          # would deliver the fix could never pass the stale gate it replaces — that is
-          # what stranded i18n-core (issue #815). Still never the head's copy.
-          remote="${GOVERNANCE_REMOTE:-https://github.com/f5-sales-demo/docs-control}"
-          # Fetch into a throwaway repository, never this workspace. A --depth=1 fetch
-          # into the checkout writes .git/shallow, which breaks Super-Linter's
-          # GIT_MERGE_BASE calculation and fails the whole job; and it would clobber
-          # FETCH_HEAD for anything else in the workspace.
-          gov_dir=$(mktemp -d)
-          trap 'rm -rf "$gov_dir"' EXIT
-          git init --quiet "$gov_dir"
-          if ! git -C "$gov_dir" fetch --no-tags --quiet --depth=1 "$remote" main 2>/dev/null; then
-            echo "::error::cannot reach canonical governance at ${remote} -- refusing to run a stale gate"
-            exit 1
-          fi
-          canonical_sha=$(git -C "$gov_dir" rev-parse FETCH_HEAD)
+          gov_dir=$GOVERNANCE_DIR
+          canonical_sha=$GOVERNANCE_SHA
           if ! git -C "$gov_dir" cat-file -e "${canonical_sha}:${script}" 2>/dev/null; then
             # Absent from canonical. Distinguish a deliberate retirement from an
             # accident by asking canonical's own manifest, not this repo's copy of the
@@ -338,14 +359,17 @@ jobs:
           printf 'Verified Biome %s\n' "$QUALIFIED_BIOME_VERSION"
 
       - name: Run Biome
+        id: biome
         env:
           BASE_REF: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref || 'main') }}
         run: |
           # Keep this gate scoped to the pull request: existing Biome findings
           # outside a change must not fail unrelated work. NUL delimiters retain
           # exact path names through Git, the filter, and Biome's argv.
-          changed_files=$(mktemp)
-          trap 'rm -f "$changed_files"' EXIT
+          set -euo pipefail
+          biome_dir=$(mktemp -d "$RUNNER_TEMP/biome.XXXXXXXX")
+          trap 'rm -rf -- "$biome_dir"' EXIT
+          changed_files="$biome_dir/paths"
           git diff --name-only -z --diff-filter=ACMR "${BASE_REF}...HEAD" -- > "$changed_files"
           mapfile -d '' -t biome_files < <(
               while IFS= read -r -d '' path; do
@@ -358,14 +382,28 @@ jobs:
                 esac
               done < "$changed_files"
           )
-          if ((${#biome_files[@]})); then
-            # A repository's native Biome configuration may intentionally ignore
-            # every changed candidate. That is a valid scoped result, not a lint
-            # failure; non-ignored candidates are still checked normally.
-            biome ci --no-errors-on-unmatched -- "${biome_files[@]}"
-          else
+          candidates=${#biome_files[@]}
+          echo "candidates=$candidates" >> "$GITHUB_OUTPUT"
+          if ((candidates == 0)); then
+            echo "checked=0" >> "$GITHUB_OUTPUT"
             echo "No changed biome-eligible files found — skipping"
+            exit 0
           fi
+          # Biome's summary counts files it actually handled after applying the
+          # repository configuration. Preserve its verdict even on lint failure.
+          status=0
+          biome ci --colors=off --reporter=json --no-errors-on-unmatched -- "${biome_files[@]}" >"$biome_dir/result.json" || status=$?
+          checked=$(jq -er '.summary | .changed + .unchanged | numbers' "$biome_dir/result.json") || checked=
+          if [[ "$checked" =~ ^[0-9]+$ ]] && ((checked <= candidates)); then
+            echo "checked=$checked" >> "$GITHUB_OUTPUT"
+            echo "Biome coverage: $checked of $candidates candidate files."
+          else
+            echo "::warning::Biome file count unavailable."
+          fi
+          if ((status != 0)); then
+            cat "$biome_dir/result.json"
+          fi
+          exit "$status"
 
       # MDX prose runs OUTSIDE the Super-Linter container for the same reason
       # Biome does: the container cannot own it. Super-Linter v8.7.0 routes only
@@ -397,7 +435,7 @@ jobs:
               ;;
           esac
 
-          # xcsh already runs all-target/all-feature Clippy in required CI.
+          # xcsh runs all-target/all-feature Clippy in its advisory full Rust CI.
           # Its vendored OpenSSL needs make, absent from the linter container.
           if [ "$REPOSITORY" = "f5-sales-demo/xcsh" ]; then
             echo "VALIDATE_RUST_CLIPPY=false" >> "$GITHUB_ENV"
@@ -416,10 +454,11 @@ jobs:
             fi
           done
 
-      - name: Set up uv for hosted xcsh lint
-        if: github.repository == 'f5-sales-demo/xcsh' && runner.environment == 'github-hosted'
+      - name: Set up pinned uv for xcsh lint
+        if: github.repository == 'f5-sales-demo/xcsh'
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
+          version: ${{ env.QUALIFIED_UV_VERSION }}
           enable-cache: false
 
       - name: Audit xcsh current workflow dependencies
@@ -430,17 +469,25 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           targets=(.github/workflows/ .github/actions/ workflows/*.yml)
+          audit_dir=$(mktemp -d "$RUNNER_TEMP/workflow-audit.XXXXXXXX")
+          trap 'rm -rf -- "$audit_dir"' EXIT
+          findings="$audit_dir/findings.json"
+          diagnostics="$audit_dir/diagnostics.log"
+          uv --version
+          uvx --from "$ZIZMOR_PACKAGE" zizmor --version
+          uv run --no-project --with "$PYYAML_PACKAGE" python -c 'import sys, yaml; print("Python", sys.version.split()[0], "PyYAML", yaml.__version__)'
           audit_exit=0
-          uvx --refresh zizmor --no-config --no-ignores --persona=auditor --format=json "${targets[@]}" > zizmor-findings.json 2>zizmor-diagnostics.log || audit_exit=$?
+          uvx --from "$ZIZMOR_PACKAGE" zizmor --no-config --no-ignores --persona=auditor --format=json "${targets[@]}" >"$findings" 2>"$diagnostics" || audit_exit=$?
+          echo "zizmor exit: $audit_exit"
           case "$audit_exit" in
             0|11|12|13|14) ;;
-            *) cat zizmor-diagnostics.log >&2; exit "$audit_exit" ;;
+            *) cat "$diagnostics" >&2; exit "$audit_exit" ;;
           esac
-          uv run --refresh --no-project --with PyYAML python scripts/workflow_security_validator.py \
+          uv run --no-project --with "$PYYAML_PACKAGE" python scripts/workflow_security_validator.py \
             --repository "$AUDITED_REPOSITORY" \
             --policy .github/config/self-hosted-runner-policy.json \
             --governance .claude/governance.json \
-            --zizmor-exit "$audit_exit" zizmor-findings.json
+            --zizmor-exit "$audit_exit" "$findings"
 
       # Super-Linter v8.7.0's bundled actionlint can deadlock while analyzing
       # the large managed sync workflow. Use the preinstalled immutable runner
@@ -466,14 +513,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$AUDITED_REPOSITORY" == f5-sales-demo/xcsh ]]; then
-            gov_dir=$(mktemp -d)
-            trap 'rm -rf "$gov_dir"' EXIT
-            git -C "$gov_dir" init --quiet
-            git -C "$gov_dir" fetch --quiet --depth 1 https://github.com/f5-sales-demo/docs-control.git main
-            canonical_sha=$(git -C "$gov_dir" rev-parse FETCH_HEAD)
+            gov_dir=$GOVERNANCE_DIR
+            canonical_sha=$GOVERNANCE_SHA
             git -C "$gov_dir" show "$canonical_sha:scripts/lint_workflow_actions.py" > "$gov_dir/actionlint_adapter.py"
             echo "Enforcing actionlint compatibility from canonical governance @ $canonical_sha"
-            uv run --refresh --no-project --with PyYAML python "$gov_dir/actionlint_adapter.py" --root "$WORKSPACE_ROOT"
+            uv run --no-project --with "$PYYAML_PACKAGE" python "$gov_dir/actionlint_adapter.py" --root "$WORKSPACE_ROOT"
           else
             actionlint -config-file .github/actionlint.yaml
           fi
@@ -546,13 +590,19 @@ jobs:
           fi
           # END SHFMT VALIDATION
 
+      - name: Prepare private Super-Linter records directory
+        id: linter_records
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d .super-linter-records.XXXXXXXX)
+          echo "directory=$dir" >> "$GITHUB_OUTPUT"
+
       - name: Start Super-Linter profiler
         id: super_linter_profile_start
         if: runner.environment == 'self-hosted'
         continue-on-error: true
         env:
           SUPER_LINTER_ACTION_COMMIT: 4ce20838b8ab83717e78138c5b3a1407148e0918
-          SUPER_LINTER_IMAGE: ghcr.io/super-linter/super-linter:v8.7.0
           SUPER_LINTER_DIGEST: sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996
           SUPER_LINTER_MANIFEST_DIGEST: sha256:a38987de6efa8b7286ef98233eb8454cd1370ab58eeab8190ddd74fe0c7ca849
         run: |
@@ -593,7 +643,7 @@ jobs:
       - name: Run Super-Linter
         id: super_linter
         continue-on-error: true
-        uses: super-linter/super-linter@4ce20838b8ab83717e78138c5b3a1407148e0918 # v8.7.0
+        uses: docker://ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996 # v8.7.0
         env:
           DEFAULT_BRANCH: ${{ github.event.merge_group.base_sha || 'main' }}
           # Redirect Python tool caches out of $GITHUB_WORKSPACE so
@@ -677,10 +727,12 @@ jobs:
           TRIVY_CONFIG_FILE: trivy.yaml
           MULTI_STATUS: false
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
-          ENABLE_GITHUB_ACTIONS_STEP_SUMMARY: true
-          SAVE_SUPER_LINTER_SUMMARY: true
-          # Successful runs retain warnings and errors while omitting verbose
-          # per-validator success output. Failure diagnostics remain complete.
+          ENABLE_GITHUB_ACTIONS_STEP_SUMMARY: false
+          SAVE_SUPER_LINTER_SUMMARY: false
+          SAVE_SUPER_LINTER_OUTPUT: true
+          SUPER_LINTER_OUTPUT_DIRECTORY_NAME: ${{ steps.linter_records.outputs.directory }}
+          # Successful validators' stdout and stderr are suppressed on the console.
+          # The receipt below reads the saved records and publishes counts only.
           SUPPRESS_OUTPUT_ON_SUCCESS: true
           VALIDATE_ALL_CODEBASE: false
           # No commitlint config exists in managed repos
@@ -830,6 +882,143 @@ jobs:
           path: ${{ runner.temp }}/workload-profile-super-linter/profile.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish sanitized lint coverage
+        id: lint_receipt
+        if: ${{ !cancelled() && steps.biome.outcome != '' && steps.biome.outcome != 'skipped' }}
+        env:
+          BIOME_CANDIDATES: ${{ steps.biome.outputs.candidates }}
+          BIOME_CHECKED: ${{ steps.biome.outputs.checked }}
+          BIOME_OUTCOME: ${{ steps.biome.outcome }}
+          RECORDS_DIR: ${{ steps.linter_records.outputs.directory }}
+          SUPER_LINTER_OUTCOME: ${{ steps.super_linter.outcome }}
+          LINT_BASE: ${{ github.event.merge_group.base_sha || '' }}
+        run: |
+          set -euo pipefail
+          receipt_dir=$(mktemp -d "$RUNNER_TEMP/lint-receipt.XXXXXXXX")
+          trap 'rm -rf -- "$receipt_dir"' EXIT
+          python3 - "$receipt_dir/coverage.json" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          def number(value):
+              return int(value) if value and re.fullmatch(r"[0-9]+", value) else None
+
+          def record(path):
+              return path.is_file() and not path.is_symlink()
+
+          diagnostics = re.compile(
+              r"::warning(?=[ :])|\[warning\]|\bwarning(?:\[[\w-]+\])?:\s|^\s*(?:WARN|WARNING)\s+",
+              re.IGNORECASE,
+          )
+          escape = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          directory = os.environ["RECORDS_DIR"]
+          validators = None
+          if re.fullmatch(r"\.super-linter-records\.[A-Za-z0-9]{8}", directory):
+              root = Path(directory) / "super-linter"
+              if record(root / "super-linter-results.json"):
+                  validators = []
+              prefix = "super-linter-parallel-command-exit-code-"
+              for status in sorted(root.glob(prefix + "*")):
+                  name = status.name.removeprefix(prefix)
+                  if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or not record(status):
+                      continue
+                  code = number(status.read_text(encoding="ascii").strip())
+                  if code is None:
+                      continue
+                  count = warnings = None
+                  worker = root / f"super-linter-worker-results-{name}.json"
+                  if record(worker):
+                      try:
+                          with worker.open(encoding="utf-8") as stream:
+                              count = warnings = 0
+                              for line in stream:
+                                  result = json.loads(line)
+                                  count += len(result["V"])
+                                  for channel in ("Stdout", "Stderr"):
+                                      warnings += sum(
+                                          bool(diagnostics.search(escape.sub("", message)))
+                                          for message in result[channel].splitlines()
+                                      )
+                      except (KeyError, ValueError, AttributeError, TypeError):
+                          count = warnings = None
+                  if validators is None:
+                      validators = []
+                  validators.append({
+                      "validator": name, "outcome": "success" if code == 0 else "failure",
+                      "input_entries": count, "recognizable_warning_lines": warnings,
+                  })
+
+          payload = {
+              "head": os.environ["GITHUB_SHA"],
+              "base": os.environ["LINT_BASE"] or None,
+              "governance": os.environ.get("GOVERNANCE_SHA"),
+              "biome": {
+                  "outcome": os.environ["BIOME_OUTCOME"],
+                  "candidates": number(os.environ["BIOME_CANDIDATES"]),
+                  "checked": number(os.environ["BIOME_CHECKED"]),
+              },
+              "super_linter": {
+                  "image": os.environ["SUPER_LINTER_IMAGE"],
+                  "outcome": os.environ["SUPER_LINTER_OUTCOME"] or "skipped",
+                  "validators": validators,
+              },
+          }
+          Path(sys.argv[1]).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("### Lint coverage\n\n")
+              biome = payload["biome"]
+              checked = biome["checked"] if biome["checked"] is not None else "unavailable"
+              candidates = biome["candidates"] if biome["candidates"] is not None else "unavailable"
+              summary.write(f"Biome checked {checked} of {candidates} candidates.\n\n")
+              if validators is None:
+                  summary.write("Super-Linter result records unavailable.\n")
+              elif not validators:
+                  summary.write("Super-Linter reported no executed validators.\n")
+              else:
+                  summary.write("| Validator | Outcome | Input entries | Recognizable warning lines |\n")
+                  summary.write("| --- | --- | ---: | ---: |\n")
+                  for entry in validators:
+                      values = ("unavailable" if value is None else str(value) for value in entry.values())
+                      summary.write("| " + " | ".join(values) + " |\n")
+          PY
+          echo "path=$receipt_dir/coverage.json" >> "$GITHUB_OUTPUT"
+          trap - EXIT
+
+      - name: Upload sanitized lint coverage
+        if: ${{ !cancelled() && steps.lint_receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lint-coverage-${{ github.run_attempt }}
+          path: ${{ steps.lint_receipt.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      # The linter's raw records are owned by the container user. The runner
+      # reuses the pinned image and mounts to remove just that job's output.
+      - name: Remove private Super-Linter records
+        if: always() && steps.linter_records.outcome == 'success'
+        uses: docker://ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996 # v8.7.0
+        with:
+          entrypoint: /bin/rm
+          args: -rf -- ${{ steps.linter_records.outputs.directory }}/super-linter
+
+      - name: Remove lint receipt scratch
+        if: always()
+        env:
+          RECORDS_DIR: ${{ steps.linter_records.outputs.directory }}
+          RECEIPT_PATH: ${{ steps.lint_receipt.outputs.path }}
+        run: |
+          set -euo pipefail
+          if [[ "$RECEIPT_PATH" == "$RUNNER_TEMP"/lint-receipt.????????/coverage.json ]]; then
+            rm -rf -- "${RECEIPT_PATH%/*}"
+          fi
+          if [[ "$RECORDS_DIR" =~ ^\.super-linter-records\.[A-Za-z0-9]{8}$ && -d "$RECORDS_DIR" && ! -L "$RECORDS_DIR" ]]; then
+            rmdir -- "$RECORDS_DIR"
+          fi
 
       - name: Preserve Super-Linter conclusion
         if: always()
@@ -1060,8 +1249,16 @@ jobs:
             exit 1
           fi
 
+      - name: Remove governance scratch
+        if: always()
+        run: |
+          if [[ -n "${GOVERNANCE_DIR:-}" ]]; then
+            rm -rf -- "$GOVERNANCE_DIR"
+          fi
+
   shell-unit-tests:
     name: Shell Unit Tests
+    needs: trust-gate
     env:
       CONSUMER_TERRAFORM_VERSION: ${{ inputs.consumer_terraform_version || (github.repository == 'f5-sales-demo/multi-cloud-networking' && '1.16.3' || '1.17.2') }}
     runs-on: ${{ github.repository == 'f5-sales-demo/xcsh' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || inputs.socketless_runner_label || 'ubuntu-latest' }}
@@ -1073,6 +1270,12 @@ jobs:
         with:
           ref: ${{ github.event.merge_group.head_sha || github.sha }}
           persist-credentials: false
+
+      - name: Fetch exact governance revision
+        if: github.repository != 'f5-sales-demo/docs-control'
+        env:
+          EXPECTED_GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
+        run: *fetch_governance
 
       # Consumer fixtures keep their declared Core constraints. Validate the
       # exact selected release before handing it to the immutable setup action.
@@ -1294,7 +1497,7 @@ jobs:
         run: bash tests/test-antigravity-suspension.sh
 
       - name: Run translation release-policy test
-        if: hashFiles('tests/test-translation-release-policy.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-translation-release-policy.sh') != ''
         run: bash tests/test-translation-release-policy.sh
 
       - name: Run translation release-policy inspection test
@@ -1306,7 +1509,7 @@ jobs:
         run: bash tests/test-client-side-defense-identity.sh
 
       - name: Run deterministic translation-validator test
-        if: hashFiles('tests/test-validate-translations.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-validate-translations.sh') != ''
         run: bash tests/test-validate-translations.sh
 
       - name: Run Antigravity live-control verifier test
@@ -1314,7 +1517,7 @@ jobs:
         run: bash tests/test-verify-antigravity-controls.sh
 
       - name: Run GitHub API resilience test
-        if: hashFiles('tests/test-github-api-resilience.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-github-api-resilience.sh') != ''
         run: bash tests/test-github-api-resilience.sh
 
       - name: Run locale-lint test
@@ -1330,7 +1533,7 @@ jobs:
         run: bash tests/test-preflight-fleet.sh
 
       - name: Run check-repo-hygiene test
-        if: hashFiles('tests/test-check-repo-hygiene.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-check-repo-hygiene.sh') != ''
         run: bash tests/test-check-repo-hygiene.sh
 
       - name: Test dedicated native Clippy routing
@@ -1338,7 +1541,7 @@ jobs:
         run: bash tests/test-native-clippy-route.sh
 
       - name: Run PII scanner test
-        if: hashFiles('tests/test-check-pii.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-check-pii.sh') != ''
         run: bash tests/test-check-pii.sh
 
       - name: Run require-linked-issue exemptions test
@@ -1350,7 +1553,7 @@ jobs:
         run: bash tests/test-privileged-pr-workflows.sh
 
       - name: Run MDX prose gate test
-        if: hashFiles('tests/test-lint-mdx-prose.sh') != ''
+        if: github.repository == 'f5-sales-demo/docs-control' && hashFiles('tests/test-lint-mdx-prose.sh') != ''
         run: bash tests/test-lint-mdx-prose.sh
 
       - name: Run certificate workflow scope test
@@ -1369,16 +1572,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          remote="${GOVERNANCE_REMOTE:-https://github.com/f5-sales-demo/docs-control}"
-          gov_dir=$(mktemp -d)
-          trap 'rm -rf "$gov_dir"' EXIT
-          git init --quiet "$gov_dir"
-          if ! git -C "$gov_dir" fetch --no-tags --quiet --depth=1 "$remote" main 2>/dev/null; then
-            echo "::error::cannot reach canonical governance at ${remote} -- refusing to guess which consumer tests are safe"
-            exit 1
-          fi
-
-          canonical_sha=$(git -C "$gov_dir" rev-parse FETCH_HEAD)
+          gov_dir=$GOVERNANCE_DIR
+          canonical_sha=$GOVERNANCE_SHA
           runner=scripts/run-consumer-shell-tests.sh
           config=.github/config/repo-settings.json
           for artifact in "$runner" "$config"; do
@@ -1395,3 +1590,10 @@ jobs:
             --root "$GITHUB_WORKSPACE" \
             --config "${gov_dir}/${config}" \
             --repository "$GITHUB_REPOSITORY"
+
+      - name: Remove governance scratch
+        if: always()
+        run: |
+          if [[ -n "${GOVERNANCE_DIR:-}" ]]; then
+            rm -rf -- "$GOVERNANCE_DIR"
+          fi
