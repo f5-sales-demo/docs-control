@@ -29,4 +29,5 @@ def test_terraform_wrapper_uses_job_node(wrapper_options, node_setup, expected):
         steps.insert(0, {"uses": "actions/setup-node@v7", "with": node_setup})
     tree = SimpleNamespace(repository="example/project")
 
+    # pylint: disable-next=protected-access
     assert audit._job_spec({"steps": steps}, tree, tree, {}, "example") == expected
