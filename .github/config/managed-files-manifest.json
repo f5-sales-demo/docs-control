@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "1d9a50ccf71a7d03d84ae787f00602b1027cad50",
+  "source_commit": "cf720cfdaec6d665dc59bf2643fb79ba5644dbd8",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -152,15 +152,15 @@
     {
       "path": ".github/workflows/github-pages-config-sources.yml",
       "src": "workflows/github-pages-config-sources.yml",
-      "sha": "3946936d207aaa6a9d11e35142a0107ccab485d5",
+      "sha": "f88f69573097e57343d4c89c8eb23ca4e236852f",
       "size": 1027,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/github-pages-deploy.yml",
       "src": "workflows/github-pages-deploy.yml",
-      "sha": "8925803fdf088034d88a7d73311edab7cb199fdb",
-      "size": 1904,
+      "sha": "22599b57b9c61efc5d561aa9630b346ea1b739a9",
+      "size": 1736,
       "mode": "100644"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:9c436c2a48d2807b27e8203502659eb7af3d0b1a936ac5f9b078fa4fc2c68900"
+  "state_digest": "sha256:075051b7114bc2f4357b8268f8ab96a6e48f9f1c71b8b5bb280d6265aa92ac27"
 }
