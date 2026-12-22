@@ -97,6 +97,10 @@ def _job_spec(
                 _setup_versions(step.get("with", {}), context, step_env, matrix)
             )
             uses_node = True
+        elif action.startswith("hashicorp/setup-terraform@"):
+            # The installed CLI wrapper selects Node from the job PATH.
+            wrapper = step.get("with", {}).get("terraform_wrapper", True)
+            uses_node = uses_node or str(wrapper).lower() != "false"
         else:
             docker_pins = _docker_versions(step, action_source)
             pins.update(docker_pins)
