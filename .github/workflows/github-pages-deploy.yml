@@ -223,7 +223,8 @@ jobs:
       - name: Resolve approved documentation builder
         id: builder
         env:
-          REQUESTED_IMAGE: ${{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' && 'ghcr.io/f5-sales-demo/docs-builder@sha256:049219671eb53fb884af5a529ab638ba01894492ac6918da76bc17a069607e72' || inputs.builder-image }}
+          REQUESTED_IMAGE: ${{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' && 'ghcr.io/f5-sales-demo/docs-builder@sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d' || inputs.builder-image }}
+          EXPECTED_NODE_VERSION: '26.15.1' # fleet-node-version
           SNAPSHOT_ENABLED: ${{ steps.snapshot.outputs.enabled }}
         run: |
           if [[ ! "$REQUESTED_IMAGE" =~ ^ghcr\.io/f5-sales-demo/docs-builder(:latest|@sha256:[0-9a-f]{64})$ ]]; then
@@ -248,6 +249,12 @@ jobs:
             echo "::error::builder-image resolved to a digest other than the requested immutable identity"
             exit 1
           fi
+          builder_node=$(docker run --rm --pull=never --entrypoint node "$RESOLVED_BUILDER_IMAGE" --version)
+          if [[ "$builder_node" != "v$EXPECTED_NODE_VERSION" ]]; then
+            echo "::error::builder Node.js runtime differs from $EXPECTED_NODE_VERSION"
+            exit 1
+          fi
+          printf 'Pages build runs on Node.js %s\n' "$builder_node"
           echo "builder_image=$RESOLVED_BUILDER_IMAGE" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify exact snapshot
@@ -390,7 +397,7 @@ jobs:
           fi
 
           if [ "$REPOSITORY" = f5-sales-demo/terraform-provider-xcsh ]; then
-            expected_builder=ghcr.io/f5-sales-demo/docs-builder@sha256:049219671eb53fb884af5a529ab638ba01894492ac6918da76bc17a069607e72
+            expected_builder=ghcr.io/f5-sales-demo/docs-builder@sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d
             if [ "$BUILDER_IMAGE" != "$expected_builder" ]; then
               echo "::error::canonical provider requires the accepted immutable builder"
               exit 1

@@ -14,12 +14,12 @@ class ProviderAstroWorkflow(unittest.TestCase):
     def test_canonical_builder_uses_qualified_digest_consistently(self):
         text = (ROOT / ".github/workflows/github-pages-deploy.yml").read_text()
         digest = (
-            "sha256:049219671eb53fb884af5a529ab638ba01894492ac6918da76bc17a069607e72"
+            "sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d"
         )
         assert text.count("ghcr.io/f5-sales-demo/docs-builder@" + digest) == 2
 
     def test_named_content_callers_use_the_verified_builder(self):
-        image = "ghcr.io/f5-sales-demo/docs-builder@sha256:049219671eb53fb884af5a529ab638ba01894492ac6918da76bc17a069607e72"
+        image = "ghcr.io/f5-sales-demo/docs-builder@sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d"
         pages = (ROOT / "workflows/github-pages-deploy.yml").read_text()
         config_sources = (
             ROOT / "workflows/github-pages-config-sources.yml"
