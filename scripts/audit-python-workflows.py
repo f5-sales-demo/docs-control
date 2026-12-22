@@ -186,12 +186,29 @@ def _values(value: object, env: dict, matrix: dict) -> list[str]:
 def _action_steps(
     source: Tree, context: Tree, steps: list, org: str, seen: set
 ) -> Iterator[tuple[Tree, dict]]:
+    workspace_paths: dict[str, Tree] = {}
     for step in steps:
         yield source, step
         uses = step.get("uses", "")
+        if uses.startswith("actions/checkout@"):
+            inputs = step.get("with", {})
+            prefix = inputs.get("path", "").strip("/")
+            repo = inputs.get("repository", context.repository)
+            revision = inputs.get("ref", "")
+            if (
+                prefix
+                and repo == context.repository
+                and revision in {"", "${{ github.sha }}"}
+            ):
+                workspace_paths[prefix + "/"] = context
         if uses.startswith("./"):
             target_tree = context
             path = uses.removeprefix("./")
+            prefixes = [prefix for prefix in workspace_paths if path.startswith(prefix)]
+            if prefixes:
+                prefix = max(prefixes, key=len)
+                target_tree = workspace_paths[prefix]
+                path = path.removeprefix(prefix)
         else:
             remote, sep, ref = uses.partition("@")
             parts = remote.split("/", 2)

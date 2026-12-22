@@ -5,6 +5,10 @@ on:
 
 permissions: {}
 
+env:
+  PYTHON_VERSION: '3.15.3' # fleet-python-version
+  UV_PYTHON_DOWNLOADS: 'never'
+
 concurrency:
   group: verify-runner-profiles-${{ github.ref }}
   cancel-in-progress: true
@@ -27,6 +31,21 @@ jobs:
           test ! -S "/run/${cli}.sock"
           echo "standard runner is socketless"
 
+      - name: Verify CPython, virtual environment, and uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="${RUNNER_ARCH,,}"
+          cache="${RUNNER_TOOL_CACHE:?Tool cache required}/Python/$PYTHON_VERSION"
+          test -f "$cache/$arch.complete"
+          test "$(readlink -f "$(command -v python3)")" = "$(readlink -f "$cache/$arch/bin/python")"
+          scratch=$(mktemp -d "${RUNNER_TEMP}/python-smoke.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          python3 -m venv "$scratch/venv"
+          probe='import os, platform, sys; assert platform.python_implementation() == "CPython" and platform.python_version() == os.environ["PYTHON_VERSION"] and sys.version_info.releaselevel == "final"; print(platform.python_version(), sys.executable)'
+          "$scratch/venv/bin/python" -c "$probe"
+          uv run --no-project --python "$PYTHON_VERSION" python -c "$probe"
+
   container-build:
     name: Verify trusted container-build profile
     needs: standard
@@ -36,9 +55,24 @@ jobs:
       - name: Verify Docker-enabled build profile
         run: |
           set -euo pipefail
-          test "$(zig version)" = "0.15.2"
+          verify-runner-tools container-build
           test -S /run/docker.sock
           docker version --format "client={{.Client.Version}} server={{.Server.Version}}"
           docker buildx version
           docker compose version
           echo "container-build runner has the trusted Docker route"
+
+      - name: Verify CPython, virtual environment, and uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="${RUNNER_ARCH,,}"
+          cache="${RUNNER_TOOL_CACHE:?Tool cache required}/Python/$PYTHON_VERSION"
+          test -f "$cache/$arch.complete"
+          test "$(readlink -f "$(command -v python3)")" = "$(readlink -f "$cache/$arch/bin/python")"
+          scratch=$(mktemp -d "${RUNNER_TEMP}/python-smoke.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          python3 -m venv "$scratch/venv"
+          probe='import os, platform, sys; assert platform.python_implementation() == "CPython" and platform.python_version() == os.environ["PYTHON_VERSION"] and sys.version_info.releaselevel == "final"; print(platform.python_version(), sys.executable)'
+          "$scratch/venv/bin/python" -c "$probe"
+          uv run --no-project --python "$PYTHON_VERSION" python -c "$probe"

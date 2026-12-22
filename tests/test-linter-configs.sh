@@ -2021,11 +2021,23 @@ integration_index = next(
     if step.get("name") == "Run workflow-security validator integration test"
 )
 setup = steps[setup_index]
-audit_setup = next(
-    step
-    for step in security_audit["jobs"]["workflow-security-audit"]["steps"]
-    if step.get("name") == "Set up pinned Python and uv"
+audit_job = security_audit["jobs"]["workflow-security-audit"]
+audit_steps = audit_job["steps"]
+audit_python_index = next(
+    i for i, step in enumerate(audit_steps)
+    if re.fullmatch(r"actions/setup-python@[0-9a-f]{40}", step.get("uses", ""))
 )
+audit_uv_index = next(
+    i for i, step in enumerate(audit_steps)
+    if step.get("name") == "Set up pinned uv"
+)
+audit_setup = audit_steps[audit_uv_index]
+assert audit_python_index < audit_uv_index
+assert audit_steps[audit_python_index]["with"]["python-version"] == "${{ env.UV_PYTHON }}"
+assert audit_job["env"]["UV_PYTHON_DOWNLOADS"] == "never"
+from pathlib import Path
+baseline = Path(sys.argv[2]).parents[1] / "config/python-version"
+assert audit_job["env"]["UV_PYTHON"] == baseline.read_text().strip()
 assert setup_index < integration_index
 assert re.fullmatch(r"astral-sh/setup-uv@[0-9a-f]{40}", setup["uses"])
 assert setup["uses"] == audit_setup["uses"]
@@ -2050,7 +2062,6 @@ assert terraform_setup_index < verify_index < integration_index
 assert verification["shell"] == "bash"
 
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 
