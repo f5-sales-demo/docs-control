@@ -11,15 +11,11 @@ env:
   NPM_VERSION: '11.21.3'
 
 jobs:
-  runtime:
-    name: Verify Node.js on ${{ matrix.runner }}
-    runs-on: ${{ matrix.runner }}
+  standard:
+    name: Verify Node.js on the socketless profile
+    runs-on: managed-socketless
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [managed-socketless, managed-container-build]
-    steps:
+    steps: &checks
       - name: Check the preinstalled runner runtime
         shell: bash
         run: |
@@ -30,7 +26,8 @@ jobs:
           test "$(readlink -f "$(command -v node)")" = "$(readlink -f "$cache/$arch/bin/node")"
           test "$(node --version)" = "v$NODE_VERSION"
           test "$(npm --version)" = "$NPM_VERSION"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Select Node.js from the private tool cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
@@ -42,3 +39,9 @@ jobs:
           test "$(node --version)" = "v$NODE_VERSION"
           test "$(npm --version)" = "$NPM_VERSION"
           node -p 'JSON.stringify({version:process.version,path:process.execPath,arch:process.arch,abi:process.versions.modules})'
+
+  container-build:
+    name: Verify Node.js on the container-build profile
+    runs-on: managed-container-build
+    timeout-minutes: 10
+    steps: *checks
