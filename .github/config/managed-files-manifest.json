@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "1d9a50ccf71a7d03d84ae787f00602b1027cad50",
+  "source_commit": "b890f7c2ccd69f40b07b5a9a6b90db1797c08223",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -117,14 +117,14 @@
     {
       "path": ".github/workflows/antigravity-review.yml",
       "src": "workflows/antigravity-review.yml",
-      "sha": "ad522cfe4b197e4beb8977964b461682b8bfdd94",
+      "sha": "98567a8ba2970c769ce323196dfea304876e0e45",
       "size": 1309,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/auto-merge.yml",
       "src": "workflows/auto-merge.yml",
-      "sha": "9be026fe90c1cfe11df9d3588fc95e1d4f02dd26",
+      "sha": "eb4f98288d80a41cbb33087e83d1b57efab299c5",
       "size": 3667,
       "mode": "100644"
     },
@@ -152,15 +152,15 @@
     {
       "path": ".github/workflows/github-pages-config-sources.yml",
       "src": "workflows/github-pages-config-sources.yml",
-      "sha": "3946936d207aaa6a9d11e35142a0107ccab485d5",
+      "sha": "33bfdb396ba0b6796bb25c9727358322155fbfe2",
       "size": 1027,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/github-pages-deploy.yml",
       "src": "workflows/github-pages-deploy.yml",
-      "sha": "8925803fdf088034d88a7d73311edab7cb199fdb",
-      "size": 1904,
+      "sha": "5f6a4c86547db49e31f8d1819958f3c95c0b6ae3",
+      "size": 1736,
       "mode": "100644"
     },
     {
@@ -180,7 +180,7 @@
     {
       "path": ".github/workflows/super-linter.yml",
       "src": "workflows/super-linter.yml",
-      "sha": "3a7a08ece43925691288894cb197ae1d1f050806",
+      "sha": "53673e68b4a60846a6ec9752fce4c22757c63e7c",
       "size": 8469,
       "mode": "100644"
     },
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:9c436c2a48d2807b27e8203502659eb7af3d0b1a936ac5f9b078fa4fc2c68900"
+  "state_digest": "sha256:4fd111b55c118e1be81a488aa3fd52da9e224cb26a22fd6a85f0705fdc360c36"
 }
