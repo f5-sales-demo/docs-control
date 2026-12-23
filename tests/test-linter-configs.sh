@@ -1139,40 +1139,40 @@ for pair in "5f.9:HYG:check-repo-hygiene.sh" "5f.10:LOC:locale-lint.sh"; do
   fi
 done
 
-# The canonical fetch must not touch this workspace: a --depth=1 fetch into the
-# checkout writes .git/shallow and breaks Super-Linter's GIT_MERGE_BASE calculation,
-# failing the whole job (observed on PR #817).
-for pair in "5f.13:HYG:check-repo-hygiene.sh" "5f.14:LOC:locale-lint.sh"; do
-  num=${pair%%:*}
-  rest=${pair#*:}
-  which=${rest%%:*}
-  name=${rest##*:}
-  if [ "$which" = "HYG" ]; then step="$HYG_STEP"; else step="$LOCALE_STEP"; fi
-  if printf '%s' "$step" | grep -qE 'git -C "\$gov_dir" fetch' &&
-    ! printf '%s' "$step" | grep -qE '^[[:space:]]*git fetch --no-tags --quiet --depth=1'; then
-    pass "${num} ${name} fetches canonical into a throwaway repo, not the workspace"
-  else
-    fail "${num} ${name} fetches canonical into a throwaway repo, not the workspace" \
-      "a --depth=1 fetch into the checkout writes .git/shallow and breaks merge-base"
-  fi
-done
+# A shallow governance fetch belongs in runner scratch, and the trust job
+# supplies the same expected SHA to both consumers.
+if python3 - "$SL_YML" <<'PYGOV'
+import pathlib
+import sys
 
-# A governed gate that silently stops enforcing when it cannot reach canonical is
-# worse than a red check.
-for pair in "5f.11:HYG:check-repo-hygiene.sh" "5f.12:LOC:locale-lint.sh"; do
-  num=${pair%%:*}
-  rest=${pair#*:}
-  which=${rest%%:*}
-  name=${rest##*:}
-  if [ "$which" = "HYG" ]; then step="$HYG_STEP"; else step="$LOCALE_STEP"; fi
-  if printf '%s' "$step" | grep -q "cannot reach canonical governance" &&
-    printf '%s' "$step" | grep -qE '^[[:space:]]*exit 1$'; then
-    pass "${num} ${name} fails closed when canonical is unreachable"
-  else
-    fail "${num} ${name} fails closed when canonical is unreachable" \
-      "an unreachable remote must not pass or skip the gate"
-  fi
-done
+import yaml
+
+jobs = yaml.safe_load(pathlib.Path(sys.argv[1]).read_text())["jobs"]
+gate = jobs["trust-gate"]
+assert gate["outputs"]["governance_sha"] == "${{ steps.governance.outputs.sha }}"
+resolve = next(step for step in gate["steps"] if step.get("id") == "governance")
+assert resolve["continue-on-error"] is True  # Missing SHA must fail the required checks.
+for job in (jobs["lint"], jobs["shell-unit-tests"]):
+    assert job["needs"] == "trust-gate"
+    fetch = next(step for step in job["steps"] if step.get("name") == "Fetch exact governance revision")
+    assert fetch["env"]["EXPECTED_GOVERNANCE_SHA"] == "${{ needs.trust-gate.outputs.governance_sha }}"
+    assert 'mktemp -d "$RUNNER_TEMP/governance.' in fetch["run"]
+    assert 'git -C "$gov_dir" fetch' in fetch["run"]
+    assert '"$GOVERNANCE_REMOTE" "$EXPECTED_GOVERNANCE_SHA"' in fetch["run"]
+    assert 'Cannot fetch resolved governance' in fetch["run"]
+    assert fetch["run"].endswith("exit 1\n")
+    assert fetch["id"] == "governance_fetch"
+    assert '"$GITHUB_OUTPUT"' in fetch["run"] and "GITHUB_ENV" not in fetch["run"]
+    cleanup = next(step for step in job["steps"] if step.get("name") == "Remove governance scratch")
+    assert cleanup["env"]["GOVERNANCE_DIR"] == "${{ steps.governance_fetch.outputs.directory }}"
+    assert '"$RUNNER_TEMP"/governance.????????' in cleanup["run"]
+PYGOV
+then
+  pass "5f.11 governance fetch is isolated, exact and fail-closed in both jobs"
+else
+  fail "5f.11 governance fetch is isolated, exact and fail-closed in both jobs" \
+    "both consumers must use the resolved SHA without touching the checkout"
+fi
 
 # ════════════════════════════════════════════════════════════════════
 # SECTION 6: zizmor audits are unsuppressed and fail on every finding
@@ -1979,7 +1979,7 @@ run = biome["run"]
 assert "biome ci ." not in run
 assert 'git diff --name-only -z --diff-filter=ACMR "${BASE_REF}...HEAD" -- > "$changed_files"' in run
 assert "mapfile -d '' -t biome_files" in run
-assert 'biome ci --no-errors-on-unmatched -- "${biome_files[@]}"' in run
+assert 'biome ci --colors=off --reporter=json --no-errors-on-unmatched -- "${biome_files[@]}"' in run
 assert 'biome ci -- "${biome_files[@]}"' not in run
 assert "No changed biome-eligible files found — skipping" in run
 for extension in ("*.js", "*.jsx", "*.ts", "*.tsx", "*.json", "*.jsonc", "*.css", "*.vue"):
@@ -2154,6 +2154,14 @@ expected = {
     if path.is_file()
 }
 steps = workflow["jobs"]["shell-unit-tests"]["steps"]
+consumer_owned = {
+    "tests/test-translation-release-policy.sh",
+    "tests/test-validate-translations.sh",
+    "tests/test-github-api-resilience.sh",
+    "tests/test-check-repo-hygiene.sh",
+    "tests/test-check-pii.sh",
+    "tests/test-lint-mdx-prose.sh",
+}
 observed: list[str] = []
 for step in steps:
     command = step.get("run", "")
@@ -2161,7 +2169,10 @@ for step in steps:
     if not match:
         continue
     path = match.group(1)
-    if step.get("if") != f"hashFiles('{path}') != ''":
+    guard = f"hashFiles('{path}') != ''"
+    if path in consumer_owned:
+        guard = f"github.repository == 'f5-sales-demo/docs-control' && {guard}"
+    if step.get("if") != guard:
         raise SystemExit(1)
     observed.append(path)
 

@@ -30,6 +30,9 @@ push the update, and reopen the same PR before enqueueing its new head.
 The required checks on the synthetic SHA are `Check linked issues`,
 `lint / Lint Code Base`, and `lint / Shell Unit Tests`. Check their runs when a
 PR leaves the queue. Full CI and Container runs are advisory for the pilot.
+Full CI runs on the PR revision and includes all-target/all-feature Clippy in
+the native Rust job. The synthetic queue revision runs the required lint and
+shell checks, including the source-matched Linux startup replay.
 Generated release bumps must come from the exact queue base. Regenerate a
 stale bump from current `main`.
 
