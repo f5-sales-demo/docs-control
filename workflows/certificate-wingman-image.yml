@@ -52,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up isolated multi-platform builder
-        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver: docker-container
       - name: Build and publish source-bound image
@@ -76,7 +76,7 @@ jobs:
             --provenance=mode=max --sbom=true --push \
             --metadata-file "$RUNNER_TEMP/wingman-image.json"
       - name: Preserve immutable image receipt
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wingman-image
           path: ${{ runner.temp }}/wingman-image.json
