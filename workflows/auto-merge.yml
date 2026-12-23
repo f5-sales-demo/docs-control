@@ -56,7 +56,7 @@ jobs:
       github.event.pull_request.user.type == 'User' &&
       format('{0}', github.event.pull_request.user.id) != vars.RENOVATE_GITHUB_APP_BOT_ID &&
       github.event.pull_request.head.repo.full_name == github.repository
-    uses: f5-sales-demo/docs-control/.github/workflows/auto-merge.yml@cf720cfdaec6d665dc59bf2643fb79ba5644dbd8
+    uses: f5-sales-demo/docs-control/.github/workflows/auto-merge.yml@2061d8ad7bda67412380f4a465955a5eaa37f0a4
     permissions:
       contents: write # the reusable completes the merge
       pull-requests: write # enable auto-merge and update the pull request
