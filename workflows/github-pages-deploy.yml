@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   docs:
-    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@2061d8ad7bda67412380f4a465955a5eaa37f0a4
+    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@d5a0184c26333cabb4396dc0c441a132028251aa
     with:
       # Certificate Management uses scoped lifecycle navigation, TOCs, and session personalization.
       # Ansible requires the English publication profile and LLM options.

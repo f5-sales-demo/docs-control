@@ -130,7 +130,7 @@ jobs:
       QUALIFIED_UV_VERSION: "0.14.0"
       ZIZMOR_PACKAGE: zizmor==1.29.0
       PYYAML_PACKAGE: PyYAML==6.0.5
-      SUPER_LINTER_IMAGE: ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996
+      SUPER_LINTER_IMAGE: ghcr.io/super-linter/super-linter@sha256:7620fb6f07a1908b0642d9ddc4f49da7d9f2b9497bcafee4d3d151d1e5567c0b
     permissions:
       contents: read
     steps:
@@ -615,9 +615,9 @@ jobs:
         if: runner.environment == 'self-hosted'
         continue-on-error: true
         env:
-          SUPER_LINTER_ACTION_COMMIT: 4ce20838b8ab83717e78138c5b3a1407148e0918
-          SUPER_LINTER_DIGEST: sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996
-          SUPER_LINTER_MANIFEST_DIGEST: sha256:a38987de6efa8b7286ef98233eb8454cd1370ab58eeab8190ddd74fe0c7ca849
+          SUPER_LINTER_ACTION_COMMIT: 2da136927bd4a73596db63044b504547c62cb854
+          SUPER_LINTER_DIGEST: sha256:7620fb6f07a1908b0642d9ddc4f49da7d9f2b9497bcafee4d3d151d1e5567c0b
+          SUPER_LINTER_MANIFEST_DIGEST: sha256:496fe2e10c487771d42eede90cacfc767324db5ac9ddc9f3b2f490afa0a1db73
         run: |
           set -euo pipefail
           profile_dir="$RUNNER_TEMP/workload-profile-super-linter"
@@ -656,7 +656,7 @@ jobs:
       - name: Run Super-Linter
         id: super_linter
         continue-on-error: true
-        uses: docker://ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996 # v8.7.0
+        uses: docker://ghcr.io/super-linter/super-linter@sha256:7620fb6f07a1908b0642d9ddc4f49da7d9f2b9497bcafee4d3d151d1e5567c0b # v9.0.0
         env:
           DEFAULT_BRANCH: ${{ github.event.merge_group.base_sha || 'main' }}
           # Redirect Python tool caches out of $GITHUB_WORKSPACE so
@@ -806,10 +806,10 @@ jobs:
         if: always() && runner.environment == 'self-hosted'
         continue-on-error: true
         env:
-          SUPER_LINTER_ACTION_COMMIT: 4ce20838b8ab83717e78138c5b3a1407148e0918
+          SUPER_LINTER_ACTION_COMMIT: 2da136927bd4a73596db63044b504547c62cb854
           SUPER_LINTER_OUTCOME: ${{ steps.super_linter.outcome }}
-          SUPER_LINTER_DIGEST: sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996
-          SUPER_LINTER_MANIFEST_DIGEST: sha256:a38987de6efa8b7286ef98233eb8454cd1370ab58eeab8190ddd74fe0c7ca849
+          SUPER_LINTER_DIGEST: sha256:7620fb6f07a1908b0642d9ddc4f49da7d9f2b9497bcafee4d3d151d1e5567c0b
+          SUPER_LINTER_MANIFEST_DIGEST: sha256:496fe2e10c487771d42eede90cacfc767324db5ac9ddc9f3b2f490afa0a1db73
         run: |
           set -euo pipefail
           profile_dir="$RUNNER_TEMP/workload-profile-super-linter"
@@ -1015,7 +1015,7 @@ jobs:
       # reuses the pinned image and mounts to remove just that job's output.
       - name: Remove private Super-Linter records
         if: always() && steps.linter_records.outcome == 'success'
-        uses: docker://ghcr.io/super-linter/super-linter@sha256:c05768164eed53bac7c82aade7a14a76955206d4962cd41be97118db96fa5996 # v8.7.0
+        uses: docker://ghcr.io/super-linter/super-linter@sha256:7620fb6f07a1908b0642d9ddc4f49da7d9f2b9497bcafee4d3d151d1e5567c0b # v9.0.0
         with:
           entrypoint: /bin/rm
           args: -rf -- ${{ steps.linter_records.outputs.directory }}/super-linter
@@ -1057,9 +1057,20 @@ jobs:
 
       - name: Install pinned Spectral on hosted Linux
         if: runner.environment == 'github-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/spectral" --ignore-scripts --no-audit --no-fund @stoplight/spectral-cli@6.16.3
-          echo "$RUNNER_TEMP/spectral/node_modules/.bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          install_dir="$RUNNER_TEMP/spectral"
+          mkdir -p "$install_dir"
+          if [[ "$GITHUB_REPOSITORY" == f5-sales-demo/docs-control ]]; then
+            git archive HEAD tools/spectral/package.json tools/spectral/package-lock.json
+          else
+            git -C "$GOVERNANCE_DIR" archive "$GOVERNANCE_SHA" tools/spectral/package.json tools/spectral/package-lock.json
+          fi | tar -x --strip-components=2 -C "$install_dir"
+          npm ci --prefix "$install_dir" --ignore-scripts --no-audit --no-fund
+          echo "$install_dir/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Spectral is immutable in the container-build runner image. Running it
       # natively avoids a second Docker action image while retaining the

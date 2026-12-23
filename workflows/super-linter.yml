@@ -147,7 +147,7 @@ jobs:
       github.event_name == 'pull_request'
     # No `secrets:` — least privilege. The reusable uses only the automatic
     # GITHUB_TOKEN, so passing repository secrets would over-provision it.
-    uses: f5-sales-demo/docs-control/.github/workflows/super-linter.yml@2061d8ad7bda67412380f4a465955a5eaa37f0a4
+    uses: f5-sales-demo/docs-control/.github/workflows/super-linter.yml@d5a0184c26333cabb4396dc0c441a132028251aa
     with:
       rust_edition: ${{ github.repository == 'f5-sales-demo/xcsh' && '2024' || '2021' }}
       classify_xc_minimum_configs: ${{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' }}
@@ -161,7 +161,7 @@ jobs:
     if: github.repository == 'f5-sales-demo/xcsh'
     # No `secrets:` — least privilege. The reusable uses only the automatic
     # GITHUB_TOKEN, so passing repository secrets would over-provision it.
-    uses: f5-sales-demo/docs-control/.github/workflows/super-linter.yml@2061d8ad7bda67412380f4a465955a5eaa37f0a4
+    uses: f5-sales-demo/docs-control/.github/workflows/super-linter.yml@d5a0184c26333cabb4396dc0c441a132028251aa
     with:
       rust_edition: ${{ github.repository == 'f5-sales-demo/xcsh' && '2024' || '2021' }}
       classify_xc_minimum_configs: ${{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' }}
