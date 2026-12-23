@@ -1057,9 +1057,20 @@ jobs:
 
       - name: Install pinned Spectral on hosted Linux
         if: runner.environment == 'github-hosted' && hashFiles('.spectral.yaml', '.spectral.yml') != ''
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/spectral" --ignore-scripts --no-audit --no-fund @stoplight/spectral-cli@6.16.3
-          echo "$RUNNER_TEMP/spectral/node_modules/.bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          install_dir="$RUNNER_TEMP/spectral"
+          mkdir -p "$install_dir"
+          if [[ "$GITHUB_REPOSITORY" == f5-sales-demo/docs-control ]]; then
+            git archive HEAD tools/spectral/package.json tools/spectral/package-lock.json
+          else
+            git -C "$GOVERNANCE_DIR" archive "$GOVERNANCE_SHA" tools/spectral/package.json tools/spectral/package-lock.json
+          fi | tar -x --strip-components=2 -C "$install_dir"
+          npm ci --prefix "$install_dir" --ignore-scripts --no-audit --no-fund
+          echo "$install_dir/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Spectral is immutable in the container-build runner image. Running it
       # natively avoids a second Docker action image while retaining the

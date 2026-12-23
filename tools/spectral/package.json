@@ -1,0 +1,7 @@
+{
+  "name": "docs-control-spectral",
+  "private": true,
+  "dependencies": {
+    "@stoplight/spectral-cli": "6.16.3"
+  }
+}
