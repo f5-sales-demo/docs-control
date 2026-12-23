@@ -38,7 +38,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: python3 scripts/resolve_current_artifacts.py --output "$RUNNER_TEMP/current.json" --check
     - name: Preserve schema qualification receipts
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: certificate-schema-linux
         path: '${{ runner.temp }}/current.json
@@ -59,7 +59,7 @@ jobs:
     - name: Verify trusted endpoints and source downloads
       run: python3 scripts/check_publication.py --wingman --output "$RUNNER_TEMP/publication.json"
     - name: Preserve publication health receipt
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: certificate-publication
         path: ${{ runner.temp }}/publication.json
@@ -92,7 +92,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: python3 scripts/resolve_current_artifacts.py --output "$RUNNER_TEMP/current-builder.json" --check
     - name: Preserve builder qualification receipts
-      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: certificate-customization
         path: '${{ runner.temp }}/current-builder.json

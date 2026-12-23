@@ -39,8 +39,11 @@ async function ensureManifestIssue({ api, repository, source, head }) {
   if (!Number.isSafeInteger(actor.id) || actor.id < 1) throw new Error('Manifest publisher identity is unavailable');
   const candidates = [];
   const inventoryNumbers = new Set();
+  // Creation order keeps new issues from shifting pages already read.
   for (let page = 1; ; page += 1) {
-    const batch = await api.request(`repos/${repository}/issues?state=all&per_page=100&page=${page}`);
+    const batch = await api.request(
+      `repos/${repository}/issues?state=all&sort=created&direction=asc&per_page=100&page=${page}`,
+    );
     if (!Array.isArray(batch) || batch.length > 100) throw new Error('Manifest issue inventory is incomplete');
     for (const issue of batch) {
       if (!Number.isSafeInteger(issue?.number) || issue.number < 1 || inventoryNumbers.has(issue.number))
