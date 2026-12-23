@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "d4f29134a521456ad73956d43e560bba0201e8a4",
+  "source_commit": "6237e11cbbe349a57de03c9a263853b656c22323",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -117,14 +117,14 @@
     {
       "path": ".github/workflows/antigravity-review.yml",
       "src": "workflows/antigravity-review.yml",
-      "sha": "5f130a1c4a260a602bfc75c1f59220fb9dc8ec32",
+      "sha": "99b8ef5943262c32ee2473ca37cac5ddcd80d30d",
       "size": 1309,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/auto-merge.yml",
       "src": "workflows/auto-merge.yml",
-      "sha": "988e8d209fd54b774d995ee0d7e25e5091e23db8",
+      "sha": "c6c802ccbeac659a6a25a182df68e65b974824d8",
       "size": 3667,
       "mode": "100644"
     },
@@ -152,14 +152,14 @@
     {
       "path": ".github/workflows/github-pages-config-sources.yml",
       "src": "workflows/github-pages-config-sources.yml",
-      "sha": "3bfff12a1fde066b79e6f4f8ec4b962a113164bb",
+      "sha": "cd9c6679b4be62f64bfdb93910e6f1b0f834eef0",
       "size": 1027,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/github-pages-deploy.yml",
       "src": "workflows/github-pages-deploy.yml",
-      "sha": "dcba444a5e27a8fcdbcbdd1ff1fa3a88dcaf418c",
+      "sha": "e935b0ce33d7a6aa0a07db5bceaf0f75b360d993",
       "size": 1736,
       "mode": "100644"
     },
@@ -180,7 +180,7 @@
     {
       "path": ".github/workflows/super-linter.yml",
       "src": "workflows/super-linter.yml",
-      "sha": "c3982f5627bb94c787065deb2845559831c194dc",
+      "sha": "883fc49b726226330ba5ab6f5d7f76c35705b859",
       "size": 10005,
       "mode": "100644"
     },
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:ee19322345ce93d4b73df0c147f16c7269c10cc519a87861f7eacdad6cbeba98"
+  "state_digest": "sha256:7bdf801afe4059351b43c2c0aefa0f43b1a8b07127bfb74d1276f99a04607a62"
 }
