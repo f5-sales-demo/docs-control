@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "e6ad4f01b935450272b67c96e1c711981af7ef44",
+  "source_commit": "fbf2fc94c4f906cde8416ef6badb5148ad25a033",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -173,7 +173,7 @@
     {
       "path": ".github/workflows/semgrep.yml",
       "src": "workflows/semgrep.yml",
-      "sha": "a7a2848cbbf142e662e3a482ec22e7a3d4216e76",
+      "sha": "0ff78a8db3294fb8131df51c07434f17d393846b",
       "size": 2525,
       "mode": "100644"
     },
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:037e7808cfee197d5aaa5cc1ca62b2a9acd0b9718cc77c5d45563a9d1fb1f17d"
+  "state_digest": "sha256:c982ca253f6fc65637df7c5c5a7122a2a95894327f8ce3728d250e8e8a5e66d0"
 }
