@@ -41,13 +41,22 @@ async function ensureManifestIssue({ api, repository, source, head }) {
   const inventoryNumbers = new Set();
   // Creation order keeps new issues from shifting pages already read.
   for (let page = 1; ; page += 1) {
-    const batch = await api.request(
-      `repos/${repository}/issues?state=all&sort=created&direction=asc&per_page=100&page=${page}`,
-    );
-    if (!Array.isArray(batch) || batch.length > 100) throw new Error('Manifest issue inventory is incomplete');
+    let batch;
+    try {
+      batch = await api.request(
+        `repos/${repository}/issues?state=all&sort=created&direction=asc&per_page=100&page=${page}`,
+      );
+    } catch {
+      throw new Error(`Manifest issue inventory request failed (page=${page})`);
+    }
+    if (!Array.isArray(batch)) throw new Error(`Manifest issue inventory has an invalid page shape (page=${page})`);
+    const location = `page=${page}, count=${batch.length}`;
+    if (batch.length > 100) throw new Error(`Manifest issue inventory has an invalid page shape (${location})`);
     for (const issue of batch) {
-      if (!Number.isSafeInteger(issue?.number) || issue.number < 1 || inventoryNumbers.has(issue.number))
-        throw new Error('Manifest issue inventory has malformed or duplicate identities');
+      if (!Number.isSafeInteger(issue?.number) || issue.number < 1)
+        throw new Error(`Manifest issue inventory has a malformed issue number (${location})`);
+      if (inventoryNumbers.has(issue.number))
+        throw new Error(`Manifest issue inventory has a repeated issue number (${location}, issue=${issue.number})`);
       inventoryNumbers.add(issue.number);
       if (
         issue.title === title ||
@@ -58,7 +67,8 @@ async function ensureManifestIssue({ api, repository, source, head }) {
     }
     if (batch.length < 100) break;
   }
-  if (candidates.length > 1) throw new Error('Duplicate manifest issue bindings block publication');
+  if (candidates.length > 1)
+    throw new Error(`Duplicate manifest issue bindings block publication (count=${candidates.length})`);
   const body = `${marker}\n\n## Problem\n\nThe managed-file source changed and requires a current generated manifest.\n\n## Scope\n\nPublish only .github/config/managed-files-manifest.json from protected source ${source}, using exact candidate head ${head}. Preserve unrelated files and immutable ownership.\n\n## Acceptance criteria\n\n- The linked PR changes only the generated manifest and contains Closes for this issue.\n- Full manifest source, blob, mode, size and state-digest checks pass.\n- Required review and exact-head CI pass before merge.\n- Merged main contains the verified manifest bytes.\n`;
   let issue;
   if (candidates.length === 1) issue = validateIssue(candidates[0], actor, title, marker, repository);

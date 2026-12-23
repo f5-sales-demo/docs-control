@@ -79,6 +79,38 @@ function mock({ inventory = [], saved = issue, fresh = saved, actor = { id: 101 
   assert.equal((await ensureManifestIssue({ ...m, repository, source, head })).number, 77);
   assert.equal(m.writes.length, 0);
 }
+{
+  const first = Array.from({ length: 100 }, (_, index) => ({ number: index + 1000 }));
+  let second = [first[0], issue];
+  const m = mock({ inventory: (route) => (route.endsWith('page=1') ? first : second) });
+  const args = { ...m, repository, source, head };
+  await assert.rejects(ensureManifestIssue(args), {
+    message: 'Manifest issue inventory has a repeated issue number (page=2, count=2, issue=1000)',
+  });
+  assert.equal(m.writes.length, 0);
+  second = [issue];
+  const result = await ensureManifestIssue(args);
+  assert.equal(result.number, 77);
+  assert.equal(result.marker, marker);
+  assert.match(result.pullRequestBody, /^Closes #77$/m);
+  assert.equal(m.writes.length, 0);
+}
+for (const [inventory, message] of [
+  [
+    () => {
+      throw new Error('private API response');
+    },
+    'Manifest issue inventory request failed (page=1)',
+  ],
+  [{ body: 'private API response' }, 'Manifest issue inventory has an invalid page shape (page=1)'],
+  [Array(101), 'Manifest issue inventory has an invalid page shape (page=1, count=101)'],
+  [[{ number: 'private identity' }], 'Manifest issue inventory has a malformed issue number (page=1, count=1)'],
+  [[issue, { ...issue, number: 78 }], 'Duplicate manifest issue bindings block publication (count=2)'],
+]) {
+  const m = mock({ inventory });
+  await assert.rejects(ensureManifestIssue({ ...m, repository, source, head }), { message });
+  assert.equal(m.writes.length, 0);
+}
 for (const inventory of [
   [issue, issue],
   [{ ...issue, state: 'closed' }],
