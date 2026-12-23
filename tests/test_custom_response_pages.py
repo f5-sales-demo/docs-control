@@ -1,4 +1,4 @@
-# ruff: noqa: PT009, INP001 -- standard-library unittest assertions
+# ruff: noqa: PT009 -- standard-library unittest assertions
 """Execute the governed Custom Responses preparation step exactly."""
 
 import json
@@ -69,7 +69,7 @@ class CustomResponsePagesTests(unittest.TestCase):
         prose_caller = (ROOT / "workflows/github-pages-deploy.yml").read_text()
         self.assertIn("shared-mode: auto", prose_caller)
         self.assertIn(
-            "sha256:8fcc5e4171f6b4cb44133e44619aaca352d168b5a34e0c95a5715041d721bcda",
+            "sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d",
             prose_caller,
         )
 

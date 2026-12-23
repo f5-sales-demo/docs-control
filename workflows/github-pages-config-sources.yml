@@ -17,9 +17,9 @@ concurrency:
 jobs:
   docs:
     if: github.repository == 'f5-sales-demo/custom-responses'
-    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@bbd86e521e3a75f12281b2b17a3e4b13fdce635e
+    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@cf720cfdaec6d665dc59bf2643fb79ba5644dbd8
     with:
-      builder-image: ghcr.io/f5-sales-demo/docs-builder@sha256:049219671eb53fb884af5a529ab638ba01894492ac6918da76bc17a069607e72
+      builder-image: ghcr.io/f5-sales-demo/docs-builder@sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d
       content-ref: ${{ github.sha }}
       content-path: docs
       socketless_runner_label: managed-socketless

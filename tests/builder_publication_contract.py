@@ -2,15 +2,10 @@
 
 SHARED_BUILDER_IMAGE = (
     "ghcr.io/f5-sales-demo/docs-builder@sha256:"
-    "8fcc5e4171f6b4cb44133e44619aaca352d168b5a34e0c95a5715041d721bcda"
-)
-ANSIBLE_BUILDER_IMAGE = (
-    "ghcr.io/f5-sales-demo/docs-builder@sha256:"
-    "76f06704bfa085e5c97db1d8cb0bbc79925b33861273739b671d0eccf9d69619"
+    "ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d"
 )
 SHARED_BUILDER_SELECTOR = (
-    f"${{{{ github.repository == 'f5-sales-demo/ansible' && '{ANSIBLE_BUILDER_IMAGE}' "
-    "|| github.repository == 'f5-sales-demo/certificate-management' && "
+    "${{ github.repository == 'f5-sales-demo/certificate-management' && "
     "'ghcr.io/f5-sales-demo/docs-builder:latest' || '" + SHARED_BUILDER_IMAGE + "' }}"
 )
 
