@@ -404,8 +404,12 @@ jobs:
           # repository configuration. Preserve its verdict even on lint failure.
           status=0
           biome ci --colors=off --reporter=json --no-errors-on-unmatched -- "${biome_files[@]}" >"$biome_dir/result.json" || status=$?
-          checked=$(jq -er '.summary | .changed + .unchanged | numbers' "$biome_dir/result.json") || checked=
-          if [[ "$checked" =~ ^[0-9]+$ ]] && ((checked <= candidates)); then
+          if checked=$(jq -ser --argjson candidates "$candidates" '
+            select(length == 1) | .[0].summary | objects
+            | [.changed, .unchanged]
+            | select(all(.[]; type == "number" and . >= 0 and . == floor))
+            | add | select(. <= $candidates)
+          ' "$biome_dir/result.json"); then
             echo "checked=$checked" >> "$GITHUB_OUTPUT"
             echo "Biome coverage: $checked of $candidates candidate files."
           else
@@ -725,9 +729,6 @@ jobs:
           # embedded shellcheck also skips it (.shellcheckrc only works
           # for the direct BASH linter, not actionlint's subprocess)
           SHELLCHECK_OPTS: "-e SC2016"
-          # Explicit config file name — super-linter v8 defaults to
-          # .yamllint.yml but our managed config uses .yamllint.yaml
-          YAML_YAMLLINT_CONFIG_FILE: .yamllint.yaml
           # Without an explicit config file, Super-Linter's JSCPD uses its
           # bundled default and IGNORES the repo .jscpd.json (so the ignore /
           # threshold never apply). Point it at the managed repo config.
@@ -916,6 +917,7 @@ jobs:
           import os
           import re
           import sys
+          from collections import Counter
           from pathlib import Path
 
           def number(value):
@@ -929,6 +931,16 @@ jobs:
               re.IGNORECASE,
           )
           escape = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          # Both qualified images call yamllint with "-f parsable". Emit only
+          # allowlisted rule IDs, even when a worker records arbitrary text.
+          yaml_warning = re.compile(r"^.+:[0-9]+:[0-9]+: \[warning\] .+ \(([a-z-]+)\)\s*$")
+          yaml_rules = set("""
+              anchors braces brackets colons commas comments comments-indentation
+              document-end document-start empty-lines empty-values float-values
+              hyphens indentation key-duplicates key-ordering line-length
+              new-line-at-end-of-file new-lines octal-values quoted-strings
+              trailing-spaces truthy
+          """.split())
           directory = os.environ["RECORDS_DIR"]
           validators = None
           if re.fullmatch(r"\.super-linter-records\.[A-Za-z0-9]{8}", directory):
@@ -944,6 +956,7 @@ jobs:
                   if code is None:
                       continue
                   count = warnings = None
+                  rule_counts = Counter()
                   worker = root / f"super-linter-worker-results-{name}.json"
                   if record(worker):
                       try:
@@ -953,18 +966,27 @@ jobs:
                                   result = json.loads(line)
                                   count += len(result["V"])
                                   for channel in ("Stdout", "Stderr"):
-                                      warnings += sum(
-                                          bool(diagnostics.search(escape.sub("", message)))
-                                          for message in result[channel].splitlines()
-                                      )
+                                      for raw in result[channel].splitlines():
+                                          message = escape.sub("", raw)
+                                          if not diagnostics.search(message):
+                                              continue
+                                          warnings += 1
+                                          if name == "YAML":
+                                              match = yaml_warning.fullmatch(message)
+                                              if match and match[1] in yaml_rules:
+                                                  rule_counts[match[1]] += 1
                       except (KeyError, ValueError, AttributeError, TypeError):
                           count = warnings = None
                   if validators is None:
                       validators = []
-                  validators.append({
+                  entry = {
                       "validator": name, "outcome": "success" if code == 0 else "failure",
                       "input_entries": count, "recognizable_warning_lines": warnings,
-                  })
+                  }
+                  if name == "YAML" and warnings is not None:
+                      entry["warning_rules"] = dict(sorted(rule_counts.items()))
+                      entry["unclassified_warning_lines"] = warnings - sum(rule_counts.values())
+                  validators.append(entry)
 
           payload = {
               "head": os.environ["GITHUB_SHA"],
@@ -993,11 +1015,23 @@ jobs:
               elif not validators:
                   summary.write("Super-Linter reported no executed validators.\n")
               else:
-                  summary.write("| Validator | Outcome | Input entries | Recognizable warning lines |\n")
-                  summary.write("| --- | --- | ---: | ---: |\n")
+                  summary.write(
+                      "| Validator | Outcome | Input entries | Recognizable warning lines "
+                      "| YAML warning rules | Unclassified warnings |\n"
+                      "| --- | --- | ---: | ---: | --- | ---: |\n"
+                  )
                   for entry in validators:
-                      values = ("unavailable" if value is None else str(value) for value in entry.values())
-                      summary.write("| " + " | ".join(values) + " |\n")
+                      rules = entry.get("warning_rules")
+                      rule_summary = None if rules is None else ", ".join(
+                          f"{rule} ({count})" for rule, count in rules.items()
+                      ) or "none"
+                      values = [
+                          entry["validator"], entry["outcome"], entry["input_entries"],
+                          entry["recognizable_warning_lines"], rule_summary, entry.get("unclassified_warning_lines"),
+                      ]
+                      summary.write("| " + " | ".join(
+                          "unavailable" if value is None else str(value) for value in values
+                      ) + " |\n")
           PY
           echo "path=$receipt_dir/coverage.json" >> "$GITHUB_OUTPUT"
           trap - EXIT

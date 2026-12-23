@@ -1046,9 +1046,16 @@ else
 fi
 
 MANAGED_LINT_CALLER="$REPO_ROOT/workflows/super-linter.yml"
-if grep -Fq \
-  "classify_xc_minimum_configs: \${{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' }}" \
-  "$MANAGED_LINT_CALLER"; then
+if python3 - "$MANAGED_LINT_CALLER" <<'PYTHON'
+import sys
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    jobs = yaml.safe_load(source)["jobs"]
+expected = "$" + "{{ github.repository == 'f5-sales-demo/terraform-provider-xcsh' }}"
+assert all(jobs[name]["with"]["classify_xc_minimum_configs"] == expected for name in ("lint", "lint-xcsh"))
+PYTHON
+then
   pass "5e.9 managed caller enables classification only for the provider"
 else
   fail "5e.9 managed caller enables classification only for the provider" \

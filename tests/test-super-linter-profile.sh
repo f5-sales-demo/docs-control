@@ -78,6 +78,48 @@ assert lint["uses"] == f"docker://{image}"
 assert by_name["Remove private Super-Linter records"]["uses"] == lint["uses"]
 assert image == f'ghcr.io/super-linter/super-linter@{start["env"]["SUPER_LINTER_DIGEST"]}'
 assert '--image "$SUPER_LINTER_IMAGE"' in start["run"]
+# Execute the actual workflow step with controlled Biome reports.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    git = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test"]
+    subprocess.run(git + ["commit", "-qm", "base", "--allow-empty"], cwd=root, check=True)
+    (root / "fixture.json").write_text("{}\n")
+    subprocess.run(git + ["add", "fixture.json"], cwd=root, check=True)
+    subprocess.run(git + ["commit", "-qm", "candidate"], cwd=root, check=True)
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "biome"
+    shim.write_text('#!/bin/sh\nprintf "%s\\n" "$REPORT"\nexit "$BIOME_EXIT"\n')
+    shim.chmod(0o755)
+    output = root / "output"
+    env = os.environ | {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "RUNNER_TEMP": directory,
+        "GITHUB_OUTPUT": str(output),
+    }
+    run_biome = by_name["Run Biome"]["run"]
+    for base, report, status, expected in [
+        ("HEAD", "", 99, ["candidates=0", "checked=0"]),
+        ("HEAD^", '{"summary":{"changed":0,"unchanged":1}}', 0, ["candidates=1", "checked=1"]),
+        ("HEAD^", '{"summary":{"changed":0,"unchanged":0}}', 0, ["candidates=1", "checked=0"]),
+        ("HEAD^", '{"summary":{"changed":0,"unchanged":1}}', 1, ["candidates=1", "checked=1"]),
+        ("HEAD^", '{"summary":{"files":1}}', 70, ["candidates=1"]),
+        ("HEAD^", '{"summary":{"changed":1}}', 0, ["candidates=1"]),
+        ("HEAD^", '{"summary":{"changed":-1,"unchanged":2}}', 0, ["candidates=1"]),
+        ("HEAD^", '{"summary":{"changed":0.5,"unchanged":0.5}}', 0, ["candidates=1"]),
+        ("HEAD^", '{"summary":{"changed":0,"unchanged":2}}', 0, ["candidates=1"]),
+        ("HEAD^", "", 70, ["candidates=1"]),
+    ]:
+        output.write_text("")
+        result = subprocess.run(
+            ["bash", "-c", run_biome], cwd=root, capture_output=True, text=True,
+            env=env | {"BASE_REF": base, "REPORT": report, "BIOME_EXIT": str(status)},
+        )
+        assert result.returncode == (0 if base == "HEAD" else status), result
+        assert output.read_text().splitlines() == expected, result
+        assert not list(root.glob("biome.*"))
+
 receipt = by_name["Publish sanitized lint coverage"]["run"]
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
@@ -100,11 +142,18 @@ with tempfile.TemporaryDirectory() as directory:
     (records / "super-linter-results.json").touch()
     status = records / "super-linter-parallel-command-exit-code-YAML"
     worker = records / "super-linter-worker-results-YAML.json"
-    for result, count, warnings in [(None, None, None), (0, 1, 1), (1, 1, 1)]:
+    for result, count, warnings in [(None, None, None), (0, 1, 3), (1, 1, 3)]:
         if result is not None:
             status.write_text(str(result), encoding="utf-8")
             worker.write_text(
-                '{"V":["private-path"],"Stdout":"[warning] private-detail","Stderr":""}\n',
+                json.dumps({
+                    "V": ["private-path"],
+                    "Stdout": (
+                        "private-path:1:1: [warning] private-detail (document-start)\n"
+                        "private-path:2:3: [warning] private-detail (private-rule)\n"
+                    ),
+                    "Stderr": "[warning] private-detail (truthy)",
+                }) + "\n",
                 encoding="utf-8",
             )
             env["SUPER_LINTER_OUTCOME"] = "success" if result == 0 else "failure"
@@ -121,7 +170,10 @@ with tempfile.TemporaryDirectory() as directory:
             assert validators == [{
                 "validator": "YAML", "outcome": env["SUPER_LINTER_OUTCOME"],
                 "input_entries": count, "recognizable_warning_lines": warnings,
+                "warning_rules": {"document-start": 1}, "unclassified_warning_lines": 2,
             }]
+            assert "document-start (1)" in (root / "summary").read_text()
+            assert "Unclassified warnings |" in (root / "summary").read_text()
 
 assert "IGNORE_GITIGNORED_FILES" not in lint.get("env", {})
 
