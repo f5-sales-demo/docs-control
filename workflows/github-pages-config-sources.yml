@@ -17,7 +17,7 @@ concurrency:
 jobs:
   docs:
     if: github.repository == 'f5-sales-demo/custom-responses'
-    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@bda31b976ae08dbc2b5c5c3c3ec80b06580732e2
+    uses: f5-sales-demo/docs-control/.github/workflows/github-pages-deploy.yml@d5a0184c26333cabb4396dc0c441a132028251aa
     with:
       builder-image: ghcr.io/f5-sales-demo/docs-builder@sha256:ab3f2aa8e8acbf438e8a97804e3661ca91093720960a2388f9cb30a57371a26d
       content-ref: ${{ github.sha }}
