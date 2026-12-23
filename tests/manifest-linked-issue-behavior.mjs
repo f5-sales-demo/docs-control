@@ -33,7 +33,7 @@ function mock({ inventory = [], saved = issue, fresh = saved, actor = { id: 101 
       if (route === `repos/${repository}`)
         return { full_name: repository, private: false, archived: false, ...metadata };
       if (route === 'user') return actor;
-      if (route.includes('/issues?')) return inventory;
+      if (route.includes('/issues?')) return typeof inventory === 'function' ? inventory(route) : inventory;
       if (route === `repos/${repository}/issues/77`)
         return writes.length ? { ...fresh, body: fresh === saved ? writes[0].body.body : fresh.body } : fresh;
       if (route.endsWith('/pulls/42'))
@@ -60,6 +60,22 @@ function mock({ inventory = [], saved = issue, fresh = saved, actor = { id: 101 
 }
 {
   const m = mock({ inventory: [issue] });
+  assert.equal((await ensureManifestIssue({ ...m, repository, source, head })).number, 77);
+  assert.equal(m.writes.length, 0);
+}
+{
+  const inventory = [issue, ...Array.from({ length: 100 }, (_, index) => ({ number: index + 1000 }))];
+  const m = mock({
+    inventory: (route) => {
+      const query = new URLSearchParams(route.split('?')[1]);
+      const page = Number(query.get('page'));
+      const ascending = query.get('sort') === 'created' && query.get('direction') === 'asc';
+      const ordered = ascending ? inventory : [...inventory].reverse();
+      const batch = ordered.slice((page - 1) * 100, page * 100);
+      if (page === 1) inventory.push({ number: 1100 });
+      return batch;
+    },
+  });
   assert.equal((await ensureManifestIssue({ ...m, repository, source, head })).number, 77);
   assert.equal(m.writes.length, 0);
 }
