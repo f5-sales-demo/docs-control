@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "fbf2fc94c4f906cde8416ef6badb5148ad25a033",
+  "source_commit": "755cf58148ae9885c371b17313fb8dcda40d36a5",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -117,49 +117,49 @@
     {
       "path": ".github/workflows/antigravity-review.yml",
       "src": "workflows/antigravity-review.yml",
-      "sha": "cc94ce41ac99692358ca19199b1cc66317c73d30",
+      "sha": "858a96d85761427072def488569cae924855088d",
       "size": 1309,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/auto-merge.yml",
       "src": "workflows/auto-merge.yml",
-      "sha": "acfcfa7ec59b03ba2f475228981cbecba54e20d2",
+      "sha": "7ac47c8c0fa150bd5d96ed14ca1e6ae22cb356ba",
       "size": 3667,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/certificate-current-artifacts-pr.yml",
       "src": "workflows/certificate-current-artifacts-pr.yml",
-      "sha": "bb004a194616ca053984c19113a2c7f2d142237a",
-      "size": 4143,
+      "sha": "c3304a1682f95cb00a66172e3a77418711329818",
+      "size": 4161,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/certificate-current-artifacts.yml",
       "src": "workflows/certificate-current-artifacts.yml",
-      "sha": "74c9cc4406bef621528e6f4c5737dc0e91af15cb",
-      "size": 4771,
+      "sha": "3d40488e59fc97a2239a15ce01d1d576be422829",
+      "size": 4798,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/certificate-wingman-image.yml",
       "src": "workflows/certificate-wingman-image.yml",
-      "sha": "909d737f61a02167140ecfa0b3293ede4decd47a",
-      "size": 3608,
+      "sha": "aabbbcccee52eb1a0037f69ed9bd4ef3b1c895d7",
+      "size": 3626,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/github-pages-config-sources.yml",
       "src": "workflows/github-pages-config-sources.yml",
-      "sha": "0bc4ac59c8afb7d4f7abcb6992593f147cf881a8",
+      "sha": "c14828b84477a1ab97a3b730fc7f8670c3405210",
       "size": 1027,
       "mode": "100644"
     },
     {
       "path": ".github/workflows/github-pages-deploy.yml",
       "src": "workflows/github-pages-deploy.yml",
-      "sha": "4c50533b02a8abf89f467ba42ad7a2226d7b77cd",
+      "sha": "7cae1839e3487ede250d9b706ec0e30dabfb2a8c",
       "size": 1736,
       "mode": "100644"
     },
@@ -180,7 +180,7 @@
     {
       "path": ".github/workflows/super-linter.yml",
       "src": "workflows/super-linter.yml",
-      "sha": "b54e0dc1bfd31cf98afb1e4ce955dfc596220477",
+      "sha": "a0251365e3b4866258b1073191f42e6b875f2e1a",
       "size": 8920,
       "mode": "100644"
     },
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:c982ca253f6fc65637df7c5c5a7122a2a95894327f8ce3728d250e8e8a5e66d0"
+  "state_digest": "sha256:2556ab00fa9db77fc35decf7c910a0900e6c237110cff1d3e20e948d14a6a05e"
 }
