@@ -94,6 +94,8 @@ jobs:
     name: Audit workflows (zizmor)
     if: github.event_name != 'pull_request'
     runs-on: managed-socketless
+    env:
+      PYTHON_VERSION: '3.15.3' # fleet-python-version
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,7 +110,11 @@ jobs:
           shopt -s nullglob
           targets=(.github/workflows/ workflows/*.yml)
           test "$(zizmor --version)" = "zizmor 1.29.0"
-          test "$(provider-python -c 'import yaml; print(yaml.__version__)')" = "6.0.2"
+          cache="${RUNNER_TOOL_CACHE:?Missing tool cache}/Python/$PYTHON_VERSION"
+          arch="${RUNNER_ARCH,,}"
+          test -f "$cache/$arch.complete"
+          python="$cache/$arch/bin/python"
+          "$python" -c 'import os, platform, sys, yaml; assert platform.python_implementation() == "CPython" and platform.python_version() == os.environ["PYTHON_VERSION"] and sys.version_info.releaselevel == "final" and yaml.__version__ == "6.0.5"; print(platform.python_version(), sys.executable, yaml.__version__)'
           ZIZMOR_EXIT=0
           zizmor --no-config --no-ignores --persona=auditor --format=json "${targets[@]}" > zizmor-findings.json 2>zizmor-diagnostics.log || ZIZMOR_EXIT=$?
           case "$ZIZMOR_EXIT" in
@@ -119,12 +125,12 @@ jobs:
               exit 1
               ;;
           esac
-          provider-python scripts/workflow_security_validator.py \
+          "$python" scripts/workflow_security_validator.py \
             --repository "$AUDITED_REPOSITORY" \
             --policy .github/config/self-hosted-runner-policy.json \
             --governance .claude/governance.json \
             --zizmor-exit "$ZIZMOR_EXIT" \
             zizmor-findings.json
-          provider-python scripts/audit-runner-workflows.py \
+          "$python" scripts/audit-runner-workflows.py \
             --repository "$AUDITED_REPOSITORY" \
             --policy .github/config/self-hosted-runner-policy.json
