@@ -554,12 +554,6 @@
           "reason": "standalone release installer verification requires native Linux macOS and Windows"
         }
       },
-      ".github/workflows/release-homebrew-backfill.yml": {
-        "verify-homebrew-install": {
-          "runs_on": "matrix",
-          "reason": "Homebrew cask release verification requires Apple silicon and Intel macOS"
-        }
-      },
       ".github/workflows/console-catalog-drift.yml": {
         "drift-guard": {
           "runs_on": "ubuntu-22.04",
@@ -594,12 +588,6 @@
           "reason": "PII enforcement runs in an isolated hosted environment"
         }
       },
-      ".github/workflows/release-npm-backfill.yml": {
-        "backfill": {
-          "runs_on": "ubuntu-22.04",
-          "reason": "npm backfill publication uses the hosted release environment"
-        }
-      },
       ".github/workflows/release-reconcile.yml": {
         "reconcile": {
           "runs_on": "ubuntu-22.04",
@@ -632,12 +620,6 @@
         "prime-hosted-bun": {
           "runs_on": "ubuntu-24.04",
           "reason": "hosted Bun dependency caches must be primed in the GitHub-hosted runner environment"
-        }
-      },
-      ".github/workflows/release-github-backfill.yml": {
-        "backfill": {
-          "runs_on": "macos-latest",
-          "reason": "legacy macOS backfill publisher during the isolated verification rollout"
         }
       },
       ".github/workflows/spoofed-version-drift.yml": {
