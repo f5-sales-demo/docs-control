@@ -1704,24 +1704,18 @@ jobs:
             },
         )
 
-    def test_xcsh_npm_backfill_hosted_exception_is_exact(self):
+    def test_xcsh_retired_release_backfills_have_no_hosted_exception(self):
         policy = json.loads(
             (ROOT / ".github/config/self-hosted-runner-policy.json").read_text(
                 encoding="utf-8"
             )
         )
-        exception = policy["hosted_exceptions"]["f5-sales-demo/xcsh"][
-            ".github/workflows/release-npm-backfill.yml"
-        ]
-        self.assertEqual(
-            exception,
-            {
-                "backfill": {
-                    "runs_on": "ubuntu-22.04",
-                    "reason": "npm backfill publication uses the hosted release environment",
-                }
-            },
-        )
+        exceptions = policy["hosted_exceptions"]["f5-sales-demo/xcsh"]
+        for channel in ("github", "homebrew", "npm"):
+            with self.subTest(channel=channel):
+                self.assertNotIn(
+                    f".github/workflows/release-{channel}-backfill.yml", exceptions
+                )
 
     def test_xcsh_release_and_cache_routes_match_current_workflows(self):
         policy = json.loads(
@@ -1738,7 +1732,6 @@ jobs:
             ("container.yml", "container-build-arm64", "ubuntu-24.04-arm"),
             ("container.yml", "publish-ghcr-arm64", "ubuntu-24.04-arm"),
             ("dependency-cache-prime.yml", "prime-hosted-bun", "ubuntu-24.04"),
-            ("release-github-backfill.yml", "backfill", "macos-latest"),
             ("spoofed-version-drift.yml", "check", "ubuntu-22.04"),
         ):
             with self.subTest(workflow=workflow, job=job):

@@ -84,15 +84,10 @@ class XcshHostedPolicyTests(unittest.TestCase):
             (self.policy["defaults"]["profile"], workflow),
         )
 
-    def test_current_mac_release_and_recovery_routes(self):
+    def test_current_mac_release_routes(self):
         for path, name, label in [
             (".github/workflows/ci.yml", "create-release", "macos-15"),
             (".github/workflows/ci.yml", "update-homebrew", "macos-15"),
-            (
-                ".github/workflows/release-github-backfill.yml",
-                "backfill",
-                "macos-latest",
-            ),
         ]:
             with self.subTest(job=name):
                 assert self.audit(path, name, label) == []
@@ -101,14 +96,13 @@ class XcshHostedPolicyTests(unittest.TestCase):
         for path, name in [
             (".github/workflows/ci.yml", "create-release"),
             (".github/workflows/ci.yml", "update-homebrew"),
-            (".github/workflows/release-github-backfill.yml", "backfill"),
         ]:
             with self.subTest(job=name):
                 assert self.audit(path, name, "macos-14")
 
     def test_other_hosted_labels_cannot_replace_pinned_arm_verification(self):
         for name in ("create-release", "update-homebrew"):
-            for label in ("macos-26", "macos-15-intel", "ubuntu-24.04"):
+            for label in ("macos-latest", "macos-15-intel", "ubuntu-24.04"):
                 with self.subTest(job=name, label=label):
                     assert self.audit(".github/workflows/ci.yml", name, label)
 

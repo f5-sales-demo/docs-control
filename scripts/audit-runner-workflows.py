@@ -166,7 +166,6 @@ XCSH_X64_CI_GUARD = (
 XCSH_RELEASE_PUBLISHERS = {
     (".github/workflows/ci.yml", "create-release"),
     (".github/workflows/ci.yml", "update-homebrew"),
-    (".github/workflows/release-github-backfill.yml", "backfill"),
 }
 XCSH_IMAC_LABEL = "xcsh-imac-arm64"
 XCSH_IMAC_MATRIX_ROUTE = (
@@ -191,10 +190,6 @@ XCSH_IMAC_JOBS = {
     ),
     (".github/workflows/ci.yml", "verify-homebrew-install"): (
         XCSH_IMAC_TAG_GUARD,
-        "matrix.os",
-    ),
-    (".github/workflows/release-homebrew-backfill.yml", "verify-homebrew-install"): (
-        "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
         "matrix.os",
     ),
     (".github/workflows/zig-cache-prime.yml", "prime"): (
