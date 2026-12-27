@@ -193,8 +193,10 @@ XCSH_IMAC_JOBS = {
         "matrix.os",
     ),
     (".github/workflows/zig-cache-prime.yml", "prime"): (
-        "(github.event_name == 'push' || github.event_name == 'schedule' || "
-        "github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
+        (
+            "(github.event_name == 'push' || github.event_name == 'schedule' || "
+            "github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
+        ),
         "matrix.os",
     ),
 }
