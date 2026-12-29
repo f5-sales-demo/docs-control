@@ -1240,6 +1240,7 @@ else:
     raise SystemExit("zizmor audit step not found")
 PY
 )
+ZIZMOR_PYTHON=$(cat "$REPO_ROOT/.github/config/python-version")
 ZIZMOR_TMP=$(mktemp -d /tmp/test-linter-configs-zizmor-XXXXXX)
 mkdir -p "$ZIZMOR_TMP/bin" "$ZIZMOR_TMP/without/.github/workflows" \
   "$ZIZMOR_TMP/with/.github/workflows" "$ZIZMOR_TMP/with/workflows"
@@ -1247,14 +1248,27 @@ printf '%s\n' '#!/bin/sh' \
   'if [ "$1" = --version ]; then printf "zizmor 1.29.0\n"; exit 0; fi' \
   'printf "%s\\n" "$@" > "${ZIZMOR_ARGS:?}"' \
   'printf "[]\\n"' >"$ZIZMOR_TMP/bin/zizmor"
-printf '%s\n' '#!/bin/sh' \
-  'case " $* " in *" -c "*) printf "6.0.2\n";; esac' >"$ZIZMOR_TMP/bin/provider-python"
-chmod +x "$ZIZMOR_TMP/bin/zizmor" "$ZIZMOR_TMP/bin/provider-python"
+python_cache="$ZIZMOR_TMP/tool-cache/Python/$ZIZMOR_PYTHON"
+mkdir -p "$python_cache/x64/bin"
+touch "$python_cache/x64.complete"
+cat >"$python_cache/x64/bin/python" <<'MOCK'
+#!/bin/sh
+case "$1" in
+  -c) printf '%s 6.0.5\n' "${PYTHON_VERSION:?}" ;;
+  scripts/workflow_security_validator.py | scripts/audit-runner-workflows.py)
+    printf '%s\n' "$1" >>"${ZIZMOR_PYTHON_CALLS:?}"
+    ;;
+  *) exit 2 ;;
+esac
+MOCK
+chmod +x "$ZIZMOR_TMP/bin/zizmor" "$python_cache/x64/bin/python"
 touch "$ZIZMOR_TMP/with/workflows/source.yml"
 
 (
   cd "$ZIZMOR_TMP/without"
   PATH="$ZIZMOR_TMP/bin:$PATH" ZIZMOR_ARGS="$ZIZMOR_TMP/without.args" AUDITED_REPOSITORY=f5-sales-demo/test \
+    RUNNER_TOOL_CACHE="$ZIZMOR_TMP/tool-cache" RUNNER_ARCH=X64 PYTHON_VERSION="$ZIZMOR_PYTHON" \
+    ZIZMOR_PYTHON_CALLS="$ZIZMOR_TMP/python.calls" \
     env -u BASH_ENV bash -euo pipefail -c "$ZIZMOR_RUN"
 )
 if grep -Fxq '.github/workflows/' "$ZIZMOR_TMP/without.args" &&
@@ -1268,6 +1282,8 @@ fi
 (
   cd "$ZIZMOR_TMP/with"
   PATH="$ZIZMOR_TMP/bin:$PATH" ZIZMOR_ARGS="$ZIZMOR_TMP/with.args" AUDITED_REPOSITORY=f5-sales-demo/test \
+    RUNNER_TOOL_CACHE="$ZIZMOR_TMP/tool-cache" RUNNER_ARCH=X64 PYTHON_VERSION="$ZIZMOR_PYTHON" \
+    ZIZMOR_PYTHON_CALLS="$ZIZMOR_TMP/python.calls" \
     env -u BASH_ENV bash -euo pipefail -c "$ZIZMOR_RUN"
 )
 if grep -Fxq '.github/workflows/' "$ZIZMOR_TMP/with.args" &&
@@ -1276,6 +1292,13 @@ if grep -Fxq '.github/workflows/' "$ZIZMOR_TMP/with.args" &&
 else
   fail "6.6 audit includes optional workflow sources when present" \
     "present canonical workflow sources must remain covered"
+fi
+if [ "$(grep -Fxc 'scripts/workflow_security_validator.py' "$ZIZMOR_TMP/python.calls")" = 2 ] &&
+  [ "$(grep -Fxc 'scripts/audit-runner-workflows.py' "$ZIZMOR_TMP/python.calls")" = 2 ]; then
+  pass "6.7 scheduled audit runs both validators with cached Python"
+else
+  fail "6.7 scheduled audit runs both validators with cached Python" \
+    "both audit runs must invoke both validators from the pinned cache"
 fi
 rm -rf "$ZIZMOR_TMP"
 
