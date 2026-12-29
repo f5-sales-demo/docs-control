@@ -350,11 +350,43 @@ jobs:
 
       # Biome runs OUTSIDE the Super-Linter container so its exact version is
       # independent of the Super-Linter container release cadence. Authority
-      # boundary: setup-biome owns JS/TS/JSON/JSX; the
+      # boundary: the qualified Biome CLI owns JS/TS/JSON/JSX. The
       # Super-Linter step below runs everything else with VALIDATE_BIOME_*
       # disabled. Step order matters: if Biome fails, Super-Linter is skipped
       # (default fail-fast, no `if: always()`) so developers get a focused log.
+      - name: Select qualified xcsh Biome asset
+        if: github.repository == 'f5-sales-demo/xcsh'
+        id: xcsh_biome
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+          GOVERNANCE_SHA: ${{ needs.trust-gate.outputs.governance_sha }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Linux
+          installer="$GOVERNANCE_DIR/install-qualified-biome.sh"
+          git -C "$GOVERNANCE_DIR" show "$GOVERNANCE_SHA:scripts/install-qualified-biome.sh" > "$installer"
+          bash "$installer" select "$QUALIFIED_BIOME_VERSION" "$RUNNER_ARCH" >> "$GITHUB_OUTPUT"
+
+      - name: Restore xcsh Biome cache from main
+        if: github.repository == 'f5-sales-demo/xcsh'
+        continue-on-error: true # A verified direct download covers a cache outage.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/xcsh-qualified-biome
+          key: ${{ steps.xcsh_biome.outputs.cache_key }}
+
+      - name: Verify or download xcsh Biome
+        if: github.repository == 'f5-sales-demo/xcsh'
+        env:
+          GOVERNANCE_DIR: ${{ steps.governance_fetch.outputs.directory }}
+        run: |
+          set -euo pipefail
+          directory="$HOME/.cache/xcsh-qualified-biome"
+          bash "$GOVERNANCE_DIR/install-qualified-biome.sh" install "$QUALIFIED_BIOME_VERSION" "$RUNNER_ARCH" "$directory"
+          printf '%s\n' "$directory" >> "$GITHUB_PATH"
+
       - name: Setup Biome
+        if: github.repository != 'f5-sales-demo/xcsh'
         uses: biomejs/setup-biome@4c91541eaada48f67d7dbd7833600ce162b68f51 # v2.7.1
         with:
           version: ${{ env.QUALIFIED_BIOME_VERSION }}
@@ -671,10 +703,8 @@ jobs:
           MYPY_CACHE_DIR: /tmp/mypy_cache
           RUFF_CACHE_DIR: /tmp/ruff_cache
           PYTEST_ADDOPTS: --cache-dir=/tmp/pytest_cache
-          # Disable Biome in Super-Linter — handled by the biomejs/setup-biome
-          # step above, which runs the pinned Biome version instead of the
-          # container's bundled version. Authority boundary: setup-biome owns JS/TS/JSON/JSX;
-          # Native shfmt owns shell formatting; Super-Linter retains other validators.
+          # The qualified external Biome CLI owns JS/TS/JSON/JSX.
+          # Super-Linter runs the remaining validators.
           VALIDATE_BIOME_FORMAT: false
           VALIDATE_BIOME_LINT: false
           # The checksum-pinned native step owns shell formatting.
@@ -1307,6 +1337,10 @@ jobs:
             echo "::error::Required Spectral profiling evidence failed"
             exit 1
           fi
+
+      - name: Remove job-local Biome CLI
+        if: always() && steps.xcsh_biome.outcome == 'success'
+        run: rm -f -- "$HOME/.cache/xcsh-qualified-biome/biome"
 
       - name: Remove governance scratch
         if: always()

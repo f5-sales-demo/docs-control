@@ -35,6 +35,23 @@ def selected_guard() -> tuple[str, dict[str, str]]:
     assert len(guards) == 1
     guard = guards[0]
     assert steps.index(setup[0]) < steps.index(guard)
+    assert setup[0]["if"] == "github.repository != 'f5-sales-demo/xcsh'"
+    select, restore, install = (
+        next(step for step in steps if step["name"] == name)
+        for name in (
+            "Select qualified xcsh Biome asset",
+            "Restore xcsh Biome cache from main",
+            "Verify or download xcsh Biome",
+        )
+    )
+    for step in (select, restore, install):
+        assert step["if"] == "github.repository == 'f5-sales-demo/xcsh'"
+    assert steps.index(select) < steps.index(restore) < steps.index(install)
+    assert steps.index(install) < steps.index(guard)
+    assert restore["with"]["path"] == "~/.cache/xcsh-qualified-biome"
+    assert restore["with"]["key"] == "${{ steps.xcsh_biome.outputs.cache_key }}"
+    assert "scripts/install-qualified-biome.sh" in select["run"]
+    assert '"$QUALIFIED_BIOME_VERSION" "$RUNNER_ARCH"' in install["run"]
     lint = next(s for s in steps if s.get("name") == "Run Biome")
     assert steps.index(guard) < steps.index(lint)
     assert not guard.get("continue-on-error", False)
