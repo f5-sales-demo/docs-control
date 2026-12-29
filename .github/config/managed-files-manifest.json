@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "530006634ec07f52281d69414661d014cdc76320",
+  "source_commit": "041719f2f1045a830e47c037e686952559b356b3",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -299,7 +299,7 @@
     {
       "path": "AGENTS.md",
       "src": "AGENTS.md",
-      "sha": "5ff65981d4bb857092033a802a48c614316563cb",
+      "sha": "01944f95479146f1a47f6488fe43af5e0be6ac6d",
       "size": 4096,
       "mode": "100644"
     },
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:3215086f73c8e5d3810d6e9d983dcf3385107d4d09c4a20c9083930d61fa4d51"
+  "state_digest": "sha256:7ac20c8922faf5b8b9f3f915f2ccc55f3485e3661e288c4be6868df7ac42e397"
 }
