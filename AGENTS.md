@@ -56,7 +56,7 @@ push feature branch → linked PR → repair loop → MERGED → cleanup → fle
    fresh worktree and issue-numbered feature branch from `origin/<default-branch>`. Preserve work;
    destructive Git operations require explicit user authorization.
 3. Implement and verify the whole issue. Push the feature branch; open a PR with `Closes #<issue>`.
-4. Enable authorized auto-merge when absent: `gh pr merge --auto --squash <pr>`.
+4. xcsh preflight is in `DEVELOPING.md`. Else use `gh pr merge --auto --squash`.
 5. Start `gh pr checks --watch <pr> &`; continue in-scope work while pending. Repair failures,
    verify, and push. For mergeable `BEHIND`, run `gh pr update-branch <pr>`. For `DIRTY`, fetch,
    merge `origin/<default-branch>`, resolve, verify, and push.
