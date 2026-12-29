@@ -31,11 +31,14 @@ submission script re-reads the live base and head before
 `gh pr merge --match-head-commit`. Repeat validation if either SHA changes.
 Resolve genuine conflicts on the feature branch.
 
-Trusted same-repository PRs run the audit automatically after required PR
-checks. If the pair changes before submission, repeat the Ubuntu procedure or
-dispatch the **Auto-Merge** workflow on main with the PR number. GitHub locks
-a queued PR head. To change it, dequeue it, push the update, wait for checks,
-and validate the new pair.
+The general **Auto-Merge** workflow is currently disabled. Use the Ubuntu
+procedure to submit reviewed PRs. The API-spec and Console catalog producers
+submit generated PRs through preflight. When the general workflow is enabled,
+it applies the same check to trusted same-repository PRs and accepts a dispatch
+on main with the PR number.
+
+GitHub locks a queued PR head. To change it, dequeue it, push the update, wait
+for checks, and validate the new pair.
 
 If GitHub still blocks the push after the PR has left the queue, close the PR,
 push the update, and reopen the same PR before enqueueing its new head.
