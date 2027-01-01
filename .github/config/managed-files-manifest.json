@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "source_commit": "14924f2c6190300a5928e0bf407714658037c6cd",
+  "source_commit": "1be971fa30c0bff8d32fdbeb56fade222cae685b",
   "files": [
     {
       "path": ".agents/skills/demo-components/SKILL.md",
@@ -201,8 +201,8 @@
     {
       "path": ".gitignore",
       "src": ".gitignore",
-      "sha": "53e2ac02a0e5f4ce9769d4dfc92c505cbefcfe4c",
-      "size": 3580,
+      "sha": "1424f1adb3e9be5cc2e5719f868ad4dafcbbc3bb",
+      "size": 3602,
       "mode": "100644"
     },
     {
@@ -509,5 +509,5 @@
     "tests/test-agy-pre-push-review.sh",
     "tests/test-antigravity-translate-staged.sh"
   ],
-  "state_digest": "sha256:fad5ae28d8cb52c2b6f2c48a64a5895c68940a008016d11ee845768b235aa22d"
+  "state_digest": "sha256:eb3f3867993fa763a086a61bf1e2579ea058804fd0216e907a6df0d1a973bc7a"
 }
